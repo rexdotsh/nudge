@@ -34,6 +34,7 @@ export class NudgeDO extends DurableObject<Env> {
       now: () => Date.now(),
       secrets: { auth: env.AUTH_SECRET, setupCode: env.SETUP_CODE },
     });
+    void ctx.blockConcurrencyWhile(() => this.nudge.start());
   }
 
   call(route: Route, caller: Caller, body: unknown) {

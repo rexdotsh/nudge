@@ -1,6 +1,6 @@
 import { canReplace, pushOutcome, type SendResult } from 'declarative-web-push/server';
 import type { InstanceZone } from '../shared/api';
-import { fire, followUpFrom, movedZone, nextFireAt, type FollowUpSetting, type Notice } from '../shared/fire';
+import { fire, followUpFrom, movedZone, nextFireAt, retimed, type FollowUpSetting, type Notice } from '../shared/fire';
 import {
   fireId,
   occurrenceTopic,
@@ -94,6 +94,10 @@ export class Scheduler {
       if (on) this.save(fire(reminder, at, this.zone(), this.store.followUp()).reminder);
       else this.store.deliveries.cancelForReminder(reminder.id);
     }
+  }
+
+  retimeBirthdays(): void {
+    for (const birthday of this.store.birthdaysAtNine()) this.save(retimed(birthday, this.zone()));
   }
 
   save(reminder: Reminder): void {

@@ -4,6 +4,7 @@ import { parseRule, type Frequency } from './rrule';
 import {
   DAY_MS,
   HOUR_MS,
+  MINUTE_MS,
   addMonthsClamped,
   epochDay,
   formatLocal,
@@ -37,10 +38,18 @@ export interface ReminderFields {
   born: number | null;
 }
 
-/** When a birthday notifies on its day, in the instance zone. */
-export const BIRTHDAY_TIME = { hour: 9, minute: 0 } as const;
-/** A new birthday's heads-up, a week before. */
-export const BIRTHDAY_HEADS_UP = 7 * 24 * 60;
+/** When a birthday's day starts, in the instance zone. */
+export const BIRTHDAY_TIME = { hour: 0, minute: 0 } as const;
+/** A new birthday's heads-up, the day before. A birthday's heads-ups are whole days. */
+export const BIRTHDAY_HEADS_UP = 24 * 60;
+
+const DAY_MINUTES = DAY_MS / MINUTE_MS;
+
+/** A heads-up from before they were whole days is rounded up to the day it falls on. */
+export const wholeDays = (minutes: number) => Math.ceil(minutes / DAY_MINUTES) * DAY_MINUTES;
+
+export const birthdayAlerts = (alerts: readonly number[]) =>
+  [...new Set(alerts.map(wholeDays))].toSorted((a, b) => a - b);
 
 /** How long after the notice they follow follow-ups can go on, so a forgotten one-off cannot ping forever. */
 export const FOLLOW_UP_SPAN_MS = DAY_MS;
@@ -150,7 +159,7 @@ export function occurrenceAfter(fields: ReminderFields, after: number, currentZo
   return next === null ? null : formatLocal(toLocal(next.at, zoneFor(fields, currentZone)));
 }
 
-/** A birthday's occurrence is current all day, even past the time it notifies, so one added on the day is today's. */
+/** A birthday's occurrence is current all day, so one added on the day is today's. */
 export function firstDue(fields: ReminderFields, now: number, currentZone: string): string | null {
   if (fields.repeat?.anchor !== 'schedule') return fields.start;
   const from =

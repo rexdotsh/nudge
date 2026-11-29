@@ -1,7 +1,7 @@
 import { declarativeMessage, type DeclarativeMessage, type DeclarativeNotification } from 'declarative-web-push';
 import type { Notice } from './fire';
-import { BIRTHDAY_HEADS_UP, dueAt, isSnoozed, local, type Reminder } from './reminder';
-import { MINUTE_MS, wallMs } from './time';
+import { dueAt, isSnoozed, local, type Reminder } from './reminder';
+import { DAY_MS, MINUTE_MS, wallMs } from './time';
 
 export interface PushData {
   fire: string;
@@ -59,10 +59,13 @@ function bodyFor(reminder: Reminder, notice: Notice, due: number, view: Presenta
 function birthdayText(reminder: Reminder, notice: Notice, due: number, view: Presentation) {
   const turns = reminder.born === null ? null : local(notice.due).year - reminder.born;
   if (notice.alert !== 'early') {
-    return { title: `${reminder.title}'s birthday today 🎂`, body: turns === null ? 'Today' : `Turns ${turns}` };
+    return {
+      title: `${reminder.title}'s birthday at midnight 🎂`,
+      body: turns === null ? 'In 5 minutes' : `Turns ${turns}`,
+    };
   }
-  const minutes = Math.round((due - notice.at) / MINUTE_MS);
-  const when = minutes === BIRTHDAY_HEADS_UP ? 'in a week' : relative(minutes, view.locale);
+  const days = Math.ceil((due - notice.at) / DAY_MS);
+  const when = days === 7 ? 'in a week' : relative(days * 24 * 60, view.locale);
   const date = new Intl.DateTimeFormat(view.locale, {
     weekday: 'short',
     month: 'short',

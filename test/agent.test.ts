@@ -302,6 +302,12 @@ describe('agent input', () => {
       'bad_request',
     ],
     ['a birthday from text', 'create', { body: { kind: 'birthday', text: 'riya oct 20' } }, 'bad_request'],
+    [
+      'a birthday heads-up that is not whole days',
+      'create',
+      { body: { kind: 'birthday', title: 'x', start: TOMORROW, alerts: [60] } },
+      'bad_request',
+    ],
     ['a year of birth on a reminder', 'create', { body: { title: 'x', start: TOMORROW, born: 1990 } }, 'bad_request'],
   ])('rejects %s', async (_, route, parts, error) => {
     await create({ text: 'call mom sunday 6pm' });
@@ -313,7 +319,7 @@ describe('agent input', () => {
   test('a birthday is made from its fields, listed apart, never in today, and has nothing to act on', async () => {
     const body = { kind: 'birthday', title: 'Riya', start: '2026-10-12T18:00', born: 2002 };
     const { reminder } = await create(body);
-    expect(reminder).toMatchObject({ kind: 'birthday', due: '2026-10-12T09:00', alerts: [7 * 24 * 60], late: false });
+    expect(reminder).toMatchObject({ kind: 'birthday', due: '2026-10-12T00:00', alerts: [24 * 60], late: false });
     const listed = await h.ok('list', envelope({ query: { kind: 'birthday' } }), agent);
     expect(listed.reminders.map(({ id }) => id)).toEqual([reminder.id]);
     expect(await h.ok('today', envelope(), agent)).toMatchObject({ late: [], today: [], next: null });

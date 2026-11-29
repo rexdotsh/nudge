@@ -115,6 +115,12 @@ export class Nudge {
     }
   }
 
+  /** Runs as the object starts, before anything else reaches it; re-arming each time repairs an alarm a failed start left. */
+  async start(): Promise<void> {
+    this.runtime.transaction(() => this.scheduler.retimeBirthdays());
+    await this.scheduler.rearm();
+  }
+
   canConnect(deviceId: string): boolean {
     return this.store.devices.get(deviceId)?.kind === 'device';
   }

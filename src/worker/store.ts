@@ -142,6 +142,13 @@ export class Store {
     return this.decoded('SELECT data FROM reminders WHERE version > ? ORDER BY version', version);
   }
 
+  /** Birthdays saved when they came at 9:00 on the day, before they were wished at midnight. */
+  birthdaysAtNine(): Reminder[] {
+    return this.decoded(
+      "SELECT data FROM reminders WHERE data ->> '$.kind' = 'birthday' AND data ->> '$.start' NOT LIKE '%T00:00'",
+    );
+  }
+
   dueReminders(now: number): Reminder[] {
     return this.decoded('SELECT data FROM reminders WHERE fire_at <= ? ORDER BY fire_at', now);
   }

@@ -1,4 +1,15 @@
-import { FOLLOW_UP_SPAN_MS, dueAt, instantOf, local, occurrenceAfter, resumed, type Reminder } from './reminder';
+import {
+  BIRTHDAY_TIME,
+  FOLLOW_UP_SPAN_MS,
+  birthdayAlerts,
+  wholeDays,
+  dueAt,
+  instantOf,
+  local,
+  occurrenceAfter,
+  resumed,
+  type Reminder,
+} from './reminder';
 import { DAY_MS, HOUR_MS, MINUTE_MS, epochDay, formatLocal, fromEpochDay, toInstant, toLocal } from './time';
 
 export const NAG_INTERVAL_MS = 5 * MINUTE_MS;
@@ -43,8 +54,16 @@ type Step = { at: number; roll: string } | { at: number; resume: true } | { at: 
 
 const slotKey = ({ due, slot }: Pick<AlertStep, 'due' | 'slot'>) => `${due}/${slot}`;
 
-function consumed(reminder: Reminder, step: AlertStep): boolean {
+function consumed(reminder: Reminder, step: Pick<AlertStep, 'at' | 'due' | 'slot'>): boolean {
   return step.at <= reminder.firedThrough || reminder.alsoFired.includes(slotKey(step));
+}
+
+/** A birthday's day starts at midnight. It is wished just before, and its heads-ups come at 9 PM so many days before. */
+const BIRTHDAY_WISH_MS = 5 * MINUTE_MS;
+const BIRTHDAY_EVENING_MS = 21 * HOUR_MS;
+
+function lead(reminder: Reminder, minutes: number): number {
+  return minutes * MINUTE_MS - (reminder.kind === 'birthday' ? BIRTHDAY_EVENING_MS : 0);
 }
 
 /** Every notice the current occurrence can have, fired or not, a snooze's included. */
@@ -54,8 +73,10 @@ function occurrenceSteps(reminder: Reminder, due: number, wall: string): AlertSt
   const slot = (at: number) => (comesUp > due && at >= comesUp ? `@${at}` : String(at - due));
   const planned = (at: number, alert: Alert): AlertStep => ({ at, alert, due: wall, slot: slot(at) });
   return [
-    ...reminder.alerts.map((minutes) => planned(due - minutes * MINUTE_MS, 'early')),
-    planned(comesUp, comesUp > due ? 'snoozed' : 'due'),
+    ...reminder.alerts.map((minutes) => planned(due - lead(reminder, minutes), 'early')),
+    reminder.kind === 'birthday'
+      ? planned(due - BIRTHDAY_WISH_MS, 'due')
+      : planned(comesUp, comesUp > due ? 'snoozed' : 'due'),
     ...(reminder.important
       ? Array.from({ length: NAG_LIMIT }, (_, i) => planned(comesUp + (i + 1) * NAG_INTERVAL_MS, 'nag'))
       : []),
@@ -78,15 +99,15 @@ function alertSteps(reminder: Reminder, due: number, wall: string): AlertStep[] 
 }
 
 function earlyStep(reminder: Reminder, wall: string, minutes: number, zone: string): AlertStep {
-  const lead = minutes * MINUTE_MS;
-  return { at: instantOf(reminder, wall, zone) - lead, alert: 'early', due: wall, slot: String(-lead) };
+  const before = lead(reminder, minutes);
+  return { at: instantOf(reminder, wall, zone) - before, alert: 'early', due: wall, slot: String(-before) };
 }
 
 // Later occurrences need their early alerts before the current one rolls over.
 function upcomingEarlySteps(reminder: Reminder, due: number, zone: string): AlertStep[] {
   const quietUntil = reminder.snoozedUntil ?? -Infinity;
   return reminder.alerts.flatMap((minutes) => {
-    let wall = occurrenceAfter(reminder, Math.max(due, reminder.firedThrough + minutes * MINUTE_MS), zone);
+    let wall = occurrenceAfter(reminder, Math.max(due, reminder.firedThrough + lead(reminder, minutes)), zone);
     while (wall !== null && consumed(reminder, earlyStep(reminder, wall, minutes, zone))) {
       wall = occurrenceAfter(reminder, instantOf(reminder, wall, zone), zone);
     }
@@ -203,7 +224,7 @@ function plannable(reminder: Reminder, zone: string, until: number): AlertStep[]
   const { snoozedUntil } = reminder;
   if (snoozedUntil !== null)
     steps.push({ at: snoozedUntil, alert: 'snoozed', due: reminder.due, slot: `@${snoozedUntil}` });
-  const longest = Math.max(0, ...reminder.alerts) * MINUTE_MS;
+  const longest = Math.max(0, ...reminder.alerts.map((minutes) => lead(reminder, minutes)));
   let wall = longest > 0 ? occurrenceAfter(reminder, due, zone) : null;
   while (wall !== null && instantOf(reminder, wall, zone) - longest <= until) {
     const later = wall;
@@ -235,6 +256,36 @@ export function movedZone(reminder: Reminder, from: string, to: string): Reminde
   const quiet = near(reminder.quietThrough + shift).filter((step) => before(step) <= reminder.quietThrough);
   const quietThrough = Math.max(reminder.quietThrough + shift, ...quiet.map((step) => step.at));
   return { ...reminder, firedThrough, alsoFired, quietThrough, paused: movedPause(reminder.paused, from, to) };
+}
+
+const midnight = (wall: string) => formatLocal({ ...local(wall), ...BIRTHDAY_TIME });
+
+/**
+ * Birthdays used to come at 9:00 on the day, with heads-ups so many minutes before it. Moved to the times above, with
+ * heads-ups in whole days, each notice of the current occurrence keeps whether it came, so none comes twice, and one
+ * still to come comes late if its new time has passed.
+ */
+export function retimed(reminder: Reminder, zone: string): Reminder {
+  const { due: wall } = reminder;
+  const alerts = birthdayAlerts(reminder.alerts);
+  if (wall === null) return { ...reminder, start: midnight(reminder.start), alerts };
+  const moved = { ...reminder, start: midnight(reminder.start), due: midnight(wall), alerts };
+  const was = instantOf(reminder, wall, zone);
+  const cameAt = (at: number) => consumed(reminder, { at, due: wall, slot: String(at - was) });
+  // A heads-up rounded together from several came if any of them did.
+  const came = [
+    ...alerts.map((days) =>
+      reminder.alerts.some((minutes) => wholeDays(minutes) === days && cameAt(was - minutes * MINUTE_MS)),
+    ),
+    cameAt(was),
+  ];
+  const steps = occurrenceSteps(moved, instantOf(moved, moved.due, zone), moved.due);
+  const fired = steps.filter((_, i) => came[i]);
+  const firedThrough = Math.min(
+    Math.max(reminder.firedThrough, ...fired.map((step) => step.at)),
+    ...steps.filter((_, i) => !came[i]).map((step) => step.at - 1),
+  );
+  return { ...moved, firedThrough, alsoFired: fired.filter((step) => step.at > firedThrough).map(slotKey) };
 }
 
 function movedWall(instant: number, kept: string | undefined, from: string, to: string) {
