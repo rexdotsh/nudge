@@ -63,10 +63,11 @@
     locale: navigator.language,
   });
 
-  // A link waits for its reminder to arrive, so that one from before birthdays can still open a birthday on its screen.
+  // A link waits for its reminder to arrive, so that one from before birthdays can still open a birthday on its screen,
+  // and for any open birthday sheet to close, so it never replaces what is being typed there.
   $effect(() => {
     const target = app.reminders.find(({ id }) => id === opening);
-    if (!target) return;
+    if (!target || ui.birthday) return;
     opening = null;
     if (target.deleted) return;
     if (target.kind === 'birthday') {
