@@ -61,6 +61,11 @@ function missing(): never {
   throw new ApiFailure('not_found', 'no reminder with that id');
 }
 
+// Sync rounds an older app's birthday heads-ups up to whole days; an agent is told instead.
+function keptAlerts({ alerts }: ReminderFields, given: number[] | undefined): void {
+  if (given && alerts.join() !== given.toSorted((a, b) => a - b).join()) invalid('alerts: a birthday takes whole days');
+}
+
 function understood(text: string, { title, important }: ReminderFields, { spans, timed }: QuickAdd): Understood {
   const phrase = (kind: SpanKind) =>
     spans
@@ -137,6 +142,7 @@ export class Agents {
             : { text, ...(fieldsFromText(text, now, this.scheduler.zone()) ?? invalid('text: it has no title')) };
         const blank = fields.kind === 'birthday' ? { ...BLANK, alerts: [BIRTHDAY_HEADS_UP] } : BLANK;
         const merged = parseFields({ ...(typed?.fields ?? blank), ...fields }) ?? invalid('invalid reminder');
+        keptAlerts(merged, fields.alerts);
         return {
           op: { type: 'put', id: ulid(now), fields: merged },
           respond: (reminder) => ({
@@ -153,6 +159,7 @@ export class Agents {
           throw new Conflict(`rev ${rev} is stale; it is now ${current.revision}`, this.view(current, now));
         }
         const merged = parseFields({ ...fieldsOf(current), ...fields }) ?? invalid();
+        keptAlerts(merged, fields.alerts);
         return { op: { type: 'put', id, fields: merged }, respond: (reminder) => this.view(reminder, now) };
       }),
     act: ({ id, key, action }, { caller, now }) =>

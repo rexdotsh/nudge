@@ -206,7 +206,7 @@ describe('changing a birthday', () => {
     ],
     ['refuses February 29 of a year without it', { start: '2000-02-29T09:00', born: 1997 }, null],
     ['refuses a year that is not a whole number', { born: 1990.5 }, null],
-    ['refuses a heads-up that is not whole days', { alerts: [DAY + 60] }, null],
+    ['rounds an older app’s heads-up up to whole days', { alerts: [60, DAY, DAY + 60] }, { alerts: [DAY, 2 * DAY] }],
     ['refuses a year long past', { born: 1200 }, null],
     ['refuses a year on a reminder', { kind: 'reminder', born: 1990 }, null],
     ['refuses an unknown kind', { kind: 'anniversary' }, null],
@@ -302,13 +302,14 @@ describe('birthdays on the server', () => {
   });
 
   // Birthdays saved before they were wished at midnight came at 9:00 on the day, a week's heads-up at 9:00 too.
-  test.each<[string, string, string, string, string[]]>([
+  test.each<[string, string, string, string, string[], Partial<{ old: number[]; kept: number[]; failing: true }>]>([
     [
       'before anything came',
       '2026-10-12T07:30',
       '2026-10-12T08:00',
       '2026-10-13T09:00',
       ['2026-10-13T21:00 Riya’s birthday is in a week', '2026-10-19T23:55 Riya’s birthday at midnight 🎂'],
+      {},
     ],
     [
       'after the heads-up came, on its day',
@@ -316,6 +317,7 @@ describe('birthdays on the server', () => {
       '2026-10-13T12:00',
       '2026-10-20T09:00',
       ['2026-10-19T23:55 Riya’s birthday at midnight 🎂'],
+      {},
     ],
     [
       'past its new time, before 9:00 on the day',
@@ -323,20 +325,44 @@ describe('birthdays on the server', () => {
       '2026-10-20T05:00',
       '2026-10-20T09:00',
       ['2026-10-20T05:00 Riya’s birthday at midnight 🎂'],
+      {},
     ],
-    ['after 9:00 on the day', '2026-10-20T09:00', '2026-10-20T12:00', '2026-10-21T00:00', []],
-  ])('an old birthday moved %s comes once at each new time', async (_, firedThrough, moved, wake, expected) => {
+    ['after 9:00 on the day', '2026-10-20T09:00', '2026-10-20T12:00', '2026-10-21T00:00', [], {}],
+    [
+      'with its alarm failing to re-arm, at the next start',
+      '2026-10-13T09:00',
+      '2026-10-13T12:00',
+      '2026-10-20T09:00',
+      ['2026-10-19T23:55 Riya’s birthday at midnight 🎂'],
+      { failing: true },
+    ],
+    [
+      'after an hour’s heads-up came on the day, rounding it up to a day',
+      '2026-10-20T08:00',
+      '2026-10-20T08:30',
+      '2026-10-20T09:00',
+      ['2026-10-20T08:30 Riya’s birthday at midnight 🎂'],
+      { old: [60], kept: [DAY] },
+    ],
+  ])('an old birthday moved %s comes once at each new time', async (_, firedThrough, moved, wake, expected, row) => {
+    const { old = [WEEK], kept = [WEEK], failing = false } = row;
     const { deviceId, id } = await setUp('2000-10-20T00:00');
     await choose(deviceId, true);
     h.db.run(
       `UPDATE reminders SET fire_at = ?, data = json_set(data, '$.start', '2000-10-20T09:00', '$.due',
-         '2026-10-20T09:00', '$.firedThrough', ?) WHERE id = ?`,
-      [at(wake), at(firedThrough), id],
+         '2026-10-20T09:00', '$.firedThrough', ?, '$.alerts', json(?)) WHERE id = ?`,
+      [at(wake), at(firedThrough), JSON.stringify(old), id],
     );
     h.state.alarm = at(wake);
     h.state.now = at(moved);
     const { version } = await h.ok('sync', { since: 0, zone: ZONE, changes: [] }, deviceId);
     h.restart();
+    if (failing) {
+      h.state.failAlarm = true;
+      expect(await h.nudge.start().catch((error: unknown) => error)).toBeInstanceOf(Error);
+      h.state.failAlarm = false;
+      h.restart();
+    }
     await h.nudge.start();
     // An alarm set in the past goes off at once.
     h.state.alarm = Math.max(h.state.alarm ?? 0, h.state.now);
@@ -353,7 +379,9 @@ describe('birthdays on the server', () => {
       { since: version, zone: ZONE, changes: [], birthdaysSince: version },
       deviceId,
     );
-    expect(reminders.map(({ start, due }) => [start, due])).toEqual([['2000-10-20T00:00', '2027-10-20T00:00']]);
+    expect(reminders.map(({ start, due, alerts }) => [start, due, alerts])).toEqual([
+      ['2000-10-20T00:00', '2027-10-20T00:00', kept],
+    ]);
   });
 });
 

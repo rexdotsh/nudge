@@ -96,11 +96,8 @@ export class Scheduler {
     }
   }
 
-  /** Returns whether any birthday moved, so the alarm can follow. */
-  retimeBirthdays(): boolean {
-    const birthdays = this.store.birthdaysAtNine();
-    for (const birthday of birthdays) this.save(retimed(birthday, this.zone()));
-    return birthdays.length > 0;
+  retimeBirthdays(): void {
+    for (const birthday of this.store.birthdaysAtNine()) this.save(retimed(birthday, this.zone()));
   }
 
   save(reminder: Reminder): void {

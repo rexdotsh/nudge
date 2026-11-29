@@ -1,6 +1,8 @@
 import {
   BIRTHDAY_TIME,
   FOLLOW_UP_SPAN_MS,
+  birthdayAlerts,
+  wholeDays,
   dueAt,
   instantOf,
   local,
@@ -259,18 +261,24 @@ export function movedZone(reminder: Reminder, from: string, to: string): Reminde
 const midnight = (wall: string) => formatLocal({ ...local(wall), ...BIRTHDAY_TIME });
 
 /**
- * Birthdays used to come at 9:00 on the day, with heads-ups so many minutes before it. Moved to the times above, each
- * notice of the current occurrence keeps whether it came, so none comes twice, and one still to come comes late if its
- * new time has passed.
+ * Birthdays used to come at 9:00 on the day, with heads-ups so many minutes before it. Moved to the times above, with
+ * heads-ups in whole days, each notice of the current occurrence keeps whether it came, so none comes twice, and one
+ * still to come comes late if its new time has passed.
  */
 export function retimed(reminder: Reminder, zone: string): Reminder {
   const { due: wall } = reminder;
-  if (wall === null) return { ...reminder, start: midnight(reminder.start) };
-  const moved = { ...reminder, start: midnight(reminder.start), due: midnight(wall) };
+  const alerts = birthdayAlerts(reminder.alerts);
+  if (wall === null) return { ...reminder, start: midnight(reminder.start), alerts };
+  const moved = { ...reminder, start: midnight(reminder.start), due: midnight(wall), alerts };
   const was = instantOf(reminder, wall, zone);
-  const came = [...reminder.alerts.map((minutes) => was - minutes * MINUTE_MS), was].map((at) =>
-    consumed(reminder, { at, due: wall, slot: String(at - was) }),
-  );
+  const cameAt = (at: number) => consumed(reminder, { at, due: wall, slot: String(at - was) });
+  // A heads-up rounded together from several came if any of them did.
+  const came = [
+    ...alerts.map((days) =>
+      reminder.alerts.some((minutes) => wholeDays(minutes) === days && cameAt(was - minutes * MINUTE_MS)),
+    ),
+    cameAt(was),
+  ];
   const steps = occurrenceSteps(moved, instantOf(moved, moved.due, zone), moved.due);
   const fired = steps.filter((_, i) => came[i]);
   const firedThrough = Math.min(

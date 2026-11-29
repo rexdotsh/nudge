@@ -4,6 +4,7 @@ import { parseRule, type Frequency } from './rrule';
 import {
   DAY_MS,
   HOUR_MS,
+  MINUTE_MS,
   addMonthsClamped,
   epochDay,
   formatLocal,
@@ -41,6 +42,14 @@ export interface ReminderFields {
 export const BIRTHDAY_TIME = { hour: 0, minute: 0 } as const;
 /** A new birthday's heads-up, the day before. A birthday's heads-ups are whole days. */
 export const BIRTHDAY_HEADS_UP = 24 * 60;
+
+const DAY_MINUTES = DAY_MS / MINUTE_MS;
+
+/** A heads-up from before they were whole days is rounded up to the day it falls on. */
+export const wholeDays = (minutes: number) => Math.ceil(minutes / DAY_MINUTES) * DAY_MINUTES;
+
+export const birthdayAlerts = (alerts: readonly number[]) =>
+  [...new Set(alerts.map(wholeDays))].toSorted((a, b) => a - b);
 
 /** How long after the notice they follow follow-ups can go on, so a forgotten one-off cannot ping forever. */
 export const FOLLOW_UP_SPAN_MS = DAY_MS;
