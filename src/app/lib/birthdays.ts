@@ -1,4 +1,4 @@
-import { local, type Reminder } from '../../shared/reminder';
+import { firstDue, local, type Reminder } from '../../shared/reminder';
 import { epochDay, toLocal, type LocalDate } from '../../shared/time';
 
 export interface Upcoming {
@@ -9,13 +9,14 @@ export interface Upcoming {
   turns: number | null;
 }
 
-/** Birthdays in the order they come up; one stays today's all day. */
+/** Birthdays in the order they come up, from the clock rather than a `due` that may be from before midnight. */
 export function upcoming(reminders: readonly Reminder[], now: number, zone: string): Upcoming[] {
   const today = epochDay(toLocal(now, zone));
   return reminders
     .flatMap((birthday) => {
-      if (birthday.kind !== 'birthday' || birthday.deleted || birthday.due === null) return [];
-      const next = local(birthday.due);
+      const due = birthday.kind === 'birthday' && !birthday.deleted ? firstDue(birthday, now, zone) : null;
+      if (due === null) return [];
+      const next = local(due);
       const turns = birthday.born === null ? null : next.year - birthday.born;
       return [{ birthday, next, days: epochDay(next) - today, turns }];
     })

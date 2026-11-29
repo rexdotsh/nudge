@@ -8,6 +8,7 @@
   import { app } from '../lib/app.svelte';
   import { alertLabel, calendarLabel } from '../lib/format';
   import { toasts } from '../lib/toasts.svelte';
+  import { ui } from '../lib/ui.svelte';
   import Sheet from './Sheet.svelte';
   import Select from './Select.svelte';
 
@@ -67,6 +68,15 @@
     }),
   );
 
+  const leapDayInOtherYear = $derived(
+    month === '2' && day === '29' && year !== NO_YEAR && daysInMonth(Number(year), 2) < 29,
+  );
+
+  $effect(() => {
+    ui.birthday = true;
+    return () => (ui.birthday = false);
+  });
+
   function pickMonth(value: string) {
     month = value;
     day = String(Math.min(Number(day), daysInMonth(LEAP_YEAR, Number(value))));
@@ -95,7 +105,9 @@
       <Select value={day} options={days} labelledby="birthday-date" onSelect={(value) => (day = value)} />
     </div>
     <div class="field choice">
-      <span id="birthday-year">Year<small>Optional, for the age</small></span>
+      <span id="birthday-year"
+        >Year<small>{leapDayInOtherYear ? 'February 29 needs a leap year' : 'Optional, for the age'}</small></span
+      >
       <Select value={year} options={years} labelledby="birthday-year" onSelect={(value) => (year = value)} />
     </div>
     <div class="field choice">

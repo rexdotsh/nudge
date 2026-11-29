@@ -44,9 +44,7 @@
     if (second) return { whose: `${first.birthday.title}'s and ${second.birthday.title}'s birthdays`, turns: null };
     return { whose: `${first.birthday.title}'s birthday`, turns: first.turns };
   });
-  const editing = $derived(
-    app.reminders.find((reminder) => reminder.id === ui.editing && reminder.kind === 'reminder' && !reminder.deleted),
-  );
+  const editing = $derived(app.reminders.find((reminder) => reminder.id === ui.editing && !reminder.deleted));
   const sheet = $derived.by(() => {
     const open = ui.sheet;
     const reminder = open && app.reminders.find((candidate) => candidate.id === open.id);

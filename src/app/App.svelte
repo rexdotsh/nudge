@@ -27,12 +27,12 @@
   let offerApp = $state(false);
   let screen = $state<'home' | 'settings' | 'birthdays'>('home');
   let birthday = $state<string | null>(null);
+  let opening = $state<string | null>(null);
 
   function follow(link: URLSearchParams) {
     birthday = link.get('birthday');
     screen = link.has('settings') ? 'settings' : birthday ? 'birthdays' : 'home';
-    const opening = link.get('open');
-    if (opening) ui.edit(opening);
+    opening = link.get('open');
   }
 
   const link = new URLSearchParams(location.search);
@@ -61,6 +61,16 @@
     now: () => Date.now(),
     origin: location.origin,
     locale: navigator.language,
+  });
+
+  // Notifications from before birthdays had their own links open a birthday like a reminder.
+  $effect(() => {
+    if (app.phase !== 'ready' || opening === null) return;
+    if (app.reminders.find(({ id }) => id === opening)?.kind === 'birthday') {
+      birthday = opening;
+      screen = 'birthdays';
+    } else ui.edit(opening);
+    opening = null;
   });
 
   const late = $derived(lateCount(app.reminders, app.now, app.zone));

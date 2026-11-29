@@ -25,7 +25,10 @@
 
   const inDays = (days: number) => (days === 1 ? 'tomorrow' : `in ${days} days`);
 
-  $effect(() => closeOnBack(onBack));
+  // An open sheet handles its own close request, so one Escape or back closes only the sheet.
+  $effect(() => {
+    if (!editing && !adding) return closeOnBack(onBack);
+  });
 
   function escape(event: KeyboardEvent) {
     if (event.key !== 'Escape' || editing || adding || composing(event)) return;
