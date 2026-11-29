@@ -24,6 +24,8 @@ class Ui {
   sheet = $state<TimeSheet | null>(null);
   menu = $state<Menu | null>(null);
   help = $state(false);
+  /** A birthday sheet is open, with whatever was typed into it. */
+  birthday = $state(false);
   composing = $state('');
   readonly #drafts = new SvelteMap<string, Draft>();
 
@@ -41,6 +43,7 @@ class Ui {
       this.sheet === null &&
       this.menu === null &&
       !this.help &&
+      !this.birthday &&
       ![...this.#drafts.values()].some((draft) => draft.dirty) &&
       this.composing.trim() === ''
     );

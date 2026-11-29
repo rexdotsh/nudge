@@ -132,7 +132,7 @@ export function reminderMessage(reminder: Reminder, notice: Notice, view: Presen
             title: notice.alert === 'again' ? `Still to do: ${reminder.title}` : reminder.title,
             body: bodyFor(reminder, notice, due, view),
           }),
-      navigate: `${view.origin}/?open=${reminder.id}`,
+      navigate: `${view.origin}/?${birthday ? 'birthday' : 'open'}=${reminder.id}`,
       tag: occurrenceTag({ id: reminder.id, due: notice.due }),
       requireInteraction: reminder.important && notice.alert !== 'early',
       data: {

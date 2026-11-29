@@ -13,6 +13,7 @@
   import { swap } from './lib/motion.svelte';
   import { ui } from './lib/ui.svelte';
   import Enroll from './screens/Enroll.svelte';
+  import Birthdays from './screens/Birthdays.svelte';
   import Home from './screens/Home.svelte';
   import Install from './screens/Install.svelte';
   import InstallOffer from './screens/InstallOffer.svelte';
@@ -24,12 +25,14 @@
   /** Set up on this device just now: once that is done, Android is offered the app. */
   let settingUp = false;
   let offerApp = $state(false);
-  let screen = $state<'home' | 'settings'>('home');
+  let screen = $state<'home' | 'settings' | 'birthdays'>('home');
+  let birthday = $state<string | null>(null);
+  let opening = $state<string | null>(null);
 
   function follow(link: URLSearchParams) {
-    screen = link.has('settings') ? 'settings' : 'home';
-    const opening = link.get('open');
-    if (opening) ui.edit(opening);
+    birthday = link.get('birthday');
+    screen = link.has('settings') ? 'settings' : birthday ? 'birthdays' : 'home';
+    opening = link.get('open');
   }
 
   const link = new URLSearchParams(location.search);
@@ -58,6 +61,19 @@
     now: () => Date.now(),
     origin: location.origin,
     locale: navigator.language,
+  });
+
+  // A link waits for its reminder to arrive, so that one from before birthdays can still open a birthday on its screen,
+  // and for any open birthday sheet to close, so it never replaces what is being typed there.
+  $effect(() => {
+    const target = app.reminders.find(({ id }) => id === opening);
+    if (!target || ui.birthday) return;
+    opening = null;
+    if (target.deleted) return;
+    if (target.kind === 'birthday') {
+      birthday = target.id;
+      screen = 'birthdays';
+    } else ui.edit(target.id);
   });
 
   const late = $derived(lateCount(app.reminders, app.now, app.zone));
@@ -114,7 +130,13 @@
     <InstallOffer onDone={() => (offerApp = false)} />
   {:else if screen === 'settings'}
     <Settings onBack={() => swap(() => (screen = 'home'), 'back')} />
+  {:else if screen === 'birthdays' && app.birthdays}
+    <Birthdays onBack={() => swap(() => (screen = 'home'), 'back')} bind:opened={birthday} />
   {:else}
-    <Home onSettings={() => swap(() => (screen = 'settings'), 'forward')} composing={link.has('new')} />
+    <Home
+      onSettings={() => swap(() => (screen = 'settings'), 'forward')}
+      onBirthdays={() => swap(() => (screen = 'birthdays'), 'forward')}
+      composing={link.has('new')}
+    />
   {/if}
 {/if}

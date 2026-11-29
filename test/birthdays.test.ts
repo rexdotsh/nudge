@@ -8,8 +8,9 @@ import { parseFields } from '../src/shared/input';
 import { fireId } from '../src/shared/notification';
 import { applyOp, type Op } from '../src/shared/ops';
 import { isLate, lateCount, type Reminder, type ReminderFields } from '../src/shared/reminder';
-import { formatLocal, toLocal } from '../src/shared/time';
+import { formatDate, formatLocal, toLocal } from '../src/shared/time';
 import { ulid } from '../src/shared/ulid';
+import { upcoming } from '../src/app/lib/birthdays';
 import { SETUP_CODE, ZONE, device, harness, keys } from './harness';
 import { ID, at, fields, fireThrough } from './planning';
 
@@ -115,6 +116,22 @@ describe('planning a birthday', () => {
 });
 
 const riya = () => birthday({ start: '2000-03-20T09:00' }, '2026-03-01T12:00');
+
+// A replica that has not synced since midnight still holds yesterday's due.
+test.each<[string, string, string, number, number]>([
+  ['on the day, after it notified', '2026-03-20T23:00', '2026-03-20', 0, 26],
+  ['the day after, before a sync rolls it', '2026-03-21T00:30', '2027-03-20', 364, 27],
+  ['a year later, never synced', '2027-03-15T12:00', '2027-03-20', 5, 27],
+  ['on the day a year later', '2027-03-20T08:00', '2027-03-20', 0, 27],
+])('the app counts down to a birthday from the clock: %s', (_, now, next, days, turns) => {
+  const cached = birthday({ start: '2000-03-20T09:00', born: 2000 }, '2026-03-01T12:00');
+  const [entry] = upcoming([cached], at(now), ZONE);
+  expect(entry && { next: formatDate(entry.next), days: entry.days, turns: entry.turns }).toEqual({
+    next,
+    days,
+    turns,
+  });
+});
 
 describe('changing a birthday', () => {
   const clock = { now: at('2026-03-20T10:00'), zone: ZONE };
