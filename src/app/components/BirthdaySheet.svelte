@@ -13,7 +13,7 @@
 
   let { birthday, onClose }: { birthday: Reminder | undefined; onClose: () => void } = $props();
 
-  const HEADS_UP = [[], [24 * 60], [3 * 24 * 60], [BIRTHDAY_HEADS_UP]];
+  const HEADS_UP = [[], [24 * 60], [3 * 24 * 60], [7 * 24 * 60]];
   const headsUpLabel = (alerts: number[]) =>
     alerts.length === 0 ? 'Off' : `${alerts.map(alertLabel).join(', ')} before`;
   const NO_YEAR = 'none';
@@ -105,7 +105,9 @@
       <Select value={year} options={years} labelledby="birthday-year" onSelect={(value) => (year = value)} />
     </div>
     <div class="field choice">
-      <span id="birthday-heads-up">Heads-up</span>
+      <span id="birthday-heads-up"
+        >Heads-up{#if headsUp !== ''}<small>At 9 PM</small>{/if}</span
+      >
       <Select
         value={headsUp}
         options={headsUpOptions}

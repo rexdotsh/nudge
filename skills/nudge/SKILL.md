@@ -28,7 +28,7 @@ Read the URL from `$NUDGE_URL` and the token from `$NUDGE_TOKEN`. If they aren't
 - **Important** reminders (`important: true`, or `!` in the text) notify again every 5 minutes for up to 2 hours until they are done or snoozed. Use it only when the user asks for nagging.
 - **Early alerts.** `alerts` are minutes before `due` for an extra heads-up, like `[10]` or `[60, 1440]` (up to 5, at most 28 days).
 - **Revisions.** Every reminder has a `rev` that goes up with each change, including when it fires. Edits need the `rev` you last read.
-- **Birthdays** (`kind: "birthday"`) are kept apart from reminders and are made from fields, never `text`. They only notify while the owner has Birthdays on in Settings. One notifies at 9:00 on the day of its `start` (only the month and day count) every year, plus a heads-up a week before unless `alerts` says otherwise (`[]` for none, or say `[1440]` for the day before); February 29 notifies on the 28th in other years. `born` is the year of birth or `null`; how old they turn is the year of `due` minus `born`. `due` is the next birthday, and stays today's all day. A birthday is never late, can't be completed, skipped, snoozed or paused, and isn't in `/today`. `kind` can't change.
+- **Birthdays** (`kind: "birthday"`) are kept apart from reminders and are made from fields, never `text`. They only notify while the owner has Birthdays on in Settings. Every year it notifies at 11:55 PM the night before the day of its `start` (only the month and day count), to wish them at midnight, plus a heads-up at 9 PM the evening before unless `alerts` says otherwise: whole days in minutes, so `[]` for none, `[4320]` for 3 days before or `[10080]` for a week before, each at 9 PM. February 29 is on the 28th in other years. `born` is the year of birth or `null`; how old they turn is the year of `due` minus `born`. `due` is the next birthday, and stays today's all day. A birthday is never late, can't be completed, skipped, snoozed or paused, and isn't in `/today`. `kind` can't change.
 - Deletes are soft: a deleted reminder can be restored.
 
 ## Endpoints
@@ -75,7 +75,7 @@ curl -s -X POST "$API/reminders" -H "$AUTH" -H "Idempotency-Key: $(uuidgen)" \
 
 # A birthday: the person's name, and the date with any time
 curl -s -X POST "$API/reminders" -H "$AUTH" -H "Idempotency-Key: $(uuidgen)" \
-  -d '{"kind":"birthday","title":"Riya","start":"2026-03-20T09:00","born":2002}' | jq '.reminder | {id, due}'
+  -d '{"kind":"birthday","title":"Riya","start":"2026-03-20T00:00","born":2002}' | jq '.reminder | {id, due}'
 
 # Birthdays, next one first
 curl -s "$API/reminders?kind=birthday" -H "$AUTH" | jq '.reminders[] | {title, due, born}'

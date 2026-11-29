@@ -2,7 +2,7 @@ import type { Op } from './ops';
 import { FOLLOW_UP_EVERY_MINUTES, FOLLOW_UP_MINUTES, type FollowUpSetting } from './fire';
 import { BIRTHDAY_TIME, KINDS, type ReminderFields, type Repeat } from './reminder';
 import { RuleError, parseRule, type Rule } from './rrule';
-import { formatLocal, isRealDate, isTimeZone, parseLocal } from './time';
+import { DAY_MS, MINUTE_MS, formatLocal, isRealDate, isTimeZone, parseLocal } from './time';
 import { isUlid } from './ulid';
 import { isInteger, isRecord, isText } from './validate';
 
@@ -53,13 +53,13 @@ export function parseFollowUpSetting(value: unknown): FollowUpSetting | null {
 const ANY_YEAR = 2000;
 
 /**
- * A birthday is a yearly rule at the notify time on the month and day of `start`, in the instance zone. February 29
- * takes the last day of February, so it notifies on the 28th in other years.
+ * A birthday is a yearly rule at the start of the day of `start`'s month and day, in the instance zone, with heads-ups
+ * whole days before. February 29 takes the last day of February, so it comes on the 28th in other years.
  */
 function birthday(fields: ReminderFields): ReminderFields | null {
   const { month, day } = parseLocal(fields.start) ?? { month: 0, day: 0 };
   const date = { year: fields.born ?? ANY_YEAR, month, day };
-  if (!isRealDate(date)) return null;
+  if (!isRealDate(date) || fields.alerts.some((minutes) => (minutes * MINUTE_MS) % DAY_MS !== 0)) return null;
   const monthDay = month === 2 && day === 29 ? -1 : day;
   return {
     ...fields,

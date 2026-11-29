@@ -115,6 +115,11 @@ export class Nudge {
     }
   }
 
+  /** Runs as the object starts, before anything else reaches it. */
+  async start(): Promise<void> {
+    if (this.runtime.transaction(() => this.scheduler.retimeBirthdays())) await this.scheduler.rearm();
+  }
+
   canConnect(deviceId: string): boolean {
     return this.store.devices.get(deviceId)?.kind === 'device';
   }
