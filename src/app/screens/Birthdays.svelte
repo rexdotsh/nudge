@@ -9,6 +9,7 @@
   import { closeOnBack } from '../lib/close';
   import { calendarLabel } from '../lib/format';
   import { composing } from '../lib/shortcuts';
+  import { ui } from '../lib/ui.svelte';
 
   let { onBack, opened = $bindable() }: { onBack: () => void; opened: string | null } = $props();
 
@@ -24,6 +25,11 @@
   let adding = $state(false);
 
   const inDays = (days: number) => (days === 1 ? 'tomorrow' : `in ${days} days`);
+
+  $effect(() => {
+    ui.birthday = editing !== undefined || adding;
+    return () => (ui.birthday = false);
+  });
 
   // An open sheet handles its own close request, so one Escape or back closes only the sheet.
   $effect(() => {

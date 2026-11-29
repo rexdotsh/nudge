@@ -63,14 +63,16 @@
     locale: navigator.language,
   });
 
-  // Notifications from before birthdays had their own links open a birthday like a reminder.
+  // A link waits for its reminder to arrive, so that one from before birthdays can still open a birthday on its screen.
   $effect(() => {
-    if (app.phase !== 'ready' || opening === null) return;
-    if (app.reminders.find(({ id }) => id === opening)?.kind === 'birthday') {
-      birthday = opening;
-      screen = 'birthdays';
-    } else ui.edit(opening);
+    const target = app.reminders.find(({ id }) => id === opening);
+    if (!target) return;
     opening = null;
+    if (target.deleted) return;
+    if (target.kind === 'birthday') {
+      birthday = target.id;
+      screen = 'birthdays';
+    } else ui.edit(target.id);
   });
 
   const late = $derived(lateCount(app.reminders, app.now, app.zone));

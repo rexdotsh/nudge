@@ -8,7 +8,6 @@
   import { app } from '../lib/app.svelte';
   import { alertLabel, calendarLabel } from '../lib/format';
   import { toasts } from '../lib/toasts.svelte';
-  import { ui } from '../lib/ui.svelte';
   import Sheet from './Sheet.svelte';
   import Select from './Select.svelte';
 
@@ -71,11 +70,6 @@
   const leapDayInOtherYear = $derived(
     month === '2' && day === '29' && year !== NO_YEAR && daysInMonth(Number(year), 2) < 29,
   );
-
-  $effect(() => {
-    ui.birthday = true;
-    return () => (ui.birthday = false);
-  });
 
   function pickMonth(value: string) {
     month = value;
