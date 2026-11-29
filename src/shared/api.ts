@@ -105,7 +105,8 @@ export interface SyncResponse {
   theme: Theme;
   zone: InstanceZone;
   followUp: FollowUpSetting;
-  birthdays: boolean;
+  /** Whether the instance has birthdays on; absent from servers from before birthdays, which send none. */
+  birthdays?: boolean;
 }
 
 export interface PublicRoutes {

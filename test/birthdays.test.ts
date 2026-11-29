@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { withLegacy } from '../src/browser/legacy';
 import { Replica } from '../src/browser/replica';
 import { EMPTY_LOCAL, type Local } from '../src/browser/schema';
-import type { Change } from '../src/shared/api';
+import type { Change, SyncResponse } from '../src/shared/api';
 import { movedZone, nextFireAt, type FollowUpSetting } from '../src/shared/fire';
 import { parseFields } from '../src/shared/input';
 import { fireId } from '../src/shared/notification';
@@ -294,4 +294,30 @@ test.each([
   const [, adopted] = legacy ? withLegacy(local, EMPTY_LOCAL, (taken) => taken) : [undefined, local];
   const shown = new Replica(adopted.replica).view(adopted.pending, ZONE);
   expect(shown.map(({ title, kind }) => [title, kind])).toEqual([['Water the ferns', 'reminder']]);
+});
+
+test.each([
+  ['one whose birthdays were complete', { birthdays: [] }],
+  ['one still catching up on birthdays', {}],
+])('a reply from a server from before birthdays keeps its reminders and leaves %s catching up', (_, saved) => {
+  const replica = new Replica({ version: 1, reminders: [], ...saved });
+  const created = applyOp(
+    undefined,
+    { type: 'put', id: ID, fields: fields() },
+    { now: at('2026-10-11T20:00'), zone: ZONE },
+  );
+  const { kind: _kind, born: _born, ...old } = created ?? {};
+  const reply: SyncResponse = JSON.parse(
+    JSON.stringify({
+      version: 2,
+      reminders: [old],
+      reset: false,
+      theme: 'classic',
+      zone: { name: ZONE, fixed: false },
+      followUp: 'off',
+    }),
+  );
+  replica.receive(reply, replica.version, replica.birthdaysSince());
+  expect(replica.snapshot().reminders.map(({ id, kind }) => [id, kind])).toEqual([[ID, 'reminder']]);
+  expect([replica.version, replica.birthdaysSince()]).toEqual([2, 0]);
 });

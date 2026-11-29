@@ -34,12 +34,13 @@ export class Replica {
   receive(response: SyncResponse, since = this.version, birthdaysSince = since): void {
     if (response.version < this.version && !(response.reset && this.version >= since)) return;
     if (response.reset) this.server.clear();
-    for (const reminder of response.reminders) this.server.set(reminder.id, reminder);
+    // A server from before birthdays, after a rollback, sends rows without their kind and none of its birthdays.
+    for (const reminder of response.reminders) this.server.set(reminder.id, fromStored(reminder));
     this.version = response.version;
     this.zone = response.zone;
     this.followUp = response.followUp;
-    this.birthdays = response.birthdays;
-    this.complete ||= birthdaysSince === 0 || response.reset;
+    this.birthdays = response.birthdays ?? null;
+    this.complete = response.birthdays !== undefined && (this.complete || birthdaysSince === 0 || response.reset);
   }
 
   snapshot(): Snapshot {
