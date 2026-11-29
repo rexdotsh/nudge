@@ -8,7 +8,7 @@ import { commit, currentZone, enqueue, readLocal } from '../browser/outbox';
 import { subscribePush } from '../browser/push';
 import { Replica } from '../browser/replica';
 import { claim, isSeen, settle } from '../browser/seen';
-import { MAX_REQUEST_BYTES } from '../shared/api';
+import { MAX_REQUEST_BYTES, type SyncRequest } from '../shared/api';
 import { lateCount } from '../shared/reminder';
 import { isSettledTag, type PushData } from '../shared/notification';
 import type { Op } from '../shared/ops';
@@ -128,16 +128,17 @@ self.addEventListener('push', (event) => {
 async function drain(): Promise<void> {
   const local = await readLocal();
   const changes = batch(local.pending, MAX_REQUEST_BYTES);
-  const since = local.replica.version;
-  const response = await request('sync', {
-    since,
+  const sending: SyncRequest = {
+    since: local.replica.version,
     zone: currentZone(),
     changes,
     theme: null,
     zoneChoice: null,
     followUpChoice: null,
-  });
-  const { pending } = await commit(response, since, new Set(changes.map((change) => change.opId)));
+    birthdaysChoice: null,
+    birthdaysSince: new Replica(local.replica).birthdaysSince(),
+  };
+  const { pending } = await commit(await request('sync', sending), sending);
   if (pending.length > 0) await drain();
 }
 

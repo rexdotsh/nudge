@@ -1,6 +1,6 @@
 import type { FollowUpSetting } from './fire';
 import type { Op } from './ops';
-import type { Reminder, ReminderFields, Repeat } from './reminder';
+import type { Kind, Reminder, ReminderFields, Repeat } from './reminder';
 
 export const PLATFORMS = ['ios', 'windows', 'mac', 'android', 'other'] as const;
 export type Platform = (typeof PLATFORMS)[number];
@@ -75,6 +75,13 @@ export interface FollowUpChoice {
   at: number;
 }
 
+/** Birthdays turned on or off on one device, sent with every sync until one is answered. */
+export interface BirthdaysChoice {
+  id: string;
+  birthdays: boolean;
+  at: number;
+}
+
 export interface SyncRequest {
   since: number;
   /** Where the sending device is. */
@@ -83,6 +90,12 @@ export interface SyncRequest {
   theme: ThemeChoice | null;
   zoneChoice: ZoneChoice | null;
   followUpChoice: FollowUpChoice | null;
+  birthdaysChoice: BirthdaysChoice | null;
+  /**
+   * The version the sender's birthdays are up to, which can be behind `since`; null from bundles from before birthdays,
+   * which would list them as reminders, so they get none.
+   */
+  birthdaysSince: number | null;
 }
 
 export interface SyncResponse {
@@ -92,6 +105,8 @@ export interface SyncResponse {
   theme: Theme;
   zone: InstanceZone;
   followUp: FollowUpSetting;
+  /** Whether the instance has birthdays on; absent from servers from before birthdays, which send none. */
+  birthdays?: boolean;
 }
 
 export interface PublicRoutes {
@@ -158,7 +173,7 @@ export interface Understood {
 
 export interface AgentRoutes {
   list: {
-    request: { status: ReminderStatus; q: string; limit: number };
+    request: { status: ReminderStatus; q: string; limit: number; kind: Kind | null };
     response: Snapshot & { reminders: AgentReminder[] };
   };
   today: {

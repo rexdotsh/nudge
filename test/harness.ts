@@ -31,6 +31,7 @@ export const keys = (seed: number, service: PushService = 'fcm') => ({
 });
 
 export const fields = (overrides: Partial<ReminderFields> = {}): ReminderFields => ({
+  kind: 'reminder',
   title: 'Pay rent',
   notes: '',
   start: '2026-10-12T09:00',
@@ -38,6 +39,7 @@ export const fields = (overrides: Partial<ReminderFields> = {}): ReminderFields 
   repeat: null,
   important: false,
   alerts: [],
+  born: null,
   ...overrides,
 });
 

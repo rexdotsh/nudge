@@ -1,6 +1,6 @@
 ---
 name: nudge
-description: Read and manage the user's reminders in Nudge, their personal reminders app. Use when the user says "remind me", wants a to-do with a time or date, a recurring task (daily meds, rent on the 1st, weekly calls), asks what's due today, late or coming up, or wants to complete, skip, snooze, pause, resume, edit, delete or restore a reminder.
+description: Read and manage the user's reminders and birthdays in Nudge, their personal reminders app. Use when the user says "remind me", wants a to-do with a time or date, a recurring task (daily meds, rent on the 1st, weekly calls), asks what's due today, late or coming up, wants to complete, skip, snooze, pause, resume, edit, delete or restore a reminder, or wants to add or look up a birthday.
 ---
 
 # nudge
@@ -28,6 +28,7 @@ Read the URL from `$NUDGE_URL` and the token from `$NUDGE_TOKEN`. If they aren't
 - **Important** reminders (`important: true`, or `!` in the text) notify again every 5 minutes for up to 2 hours until they are done or snoozed. Use it only when the user asks for nagging.
 - **Early alerts.** `alerts` are minutes before `due` for an extra heads-up, like `[10]` or `[60, 1440]` (up to 5, at most 28 days).
 - **Revisions.** Every reminder has a `rev` that goes up with each change, including when it fires. Edits need the `rev` you last read.
+- **Birthdays** (`kind: "birthday"`) are kept apart from reminders and are made from fields, never `text`. They only notify while the owner has Birthdays on in Settings. One notifies at 9:00 on the day of its `start` (only the month and day count) every year, plus a heads-up a week before unless `alerts` says otherwise (`[]` for none, or say `[1440]` for the day before); February 29 notifies on the 28th in other years. `born` is the year of birth or `null`; how old they turn is the year of `due` minus `born`. `due` is the next birthday, and stays today's all day. A birthday is never late, can't be completed, skipped, snoozed or paused, and isn't in `/today`. `kind` can't change.
 - Deletes are soft: a deleted reminder can be restored.
 
 ## Endpoints
@@ -35,10 +36,10 @@ Read the URL from `$NUDGE_URL` and the token from `$NUDGE_TOKEN`. If they aren't
 | Method | Path                             | Notes                                                                                                                                                                                                                     |
 | ------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET    | `/api/v1/today`                  | `{ zone, now, late, today, next }`: what is late, what is still due today in order, and the first one after today                                                                                                         |
-| GET    | `/api/v1/reminders`              | `{ zone, now, reminders }` in the order they come up. `?status=open` (default), `done`, `deleted` or `all`; `?q=` matches title and notes; `?limit=` 1–500, default 100                                                   |
+| GET    | `/api/v1/reminders`              | `{ zone, now, reminders }` in the order they come up. `?status=open` (default), `done`, `deleted` or `all`; `?q=` matches title and notes; `?kind=reminder` or `birthday`; `?limit=` 1–500, default 100                   |
 | POST   | `/api/v1/reminders`              | Create. Body `{ "text": "..." }`, read the way the app reads what the user types; any field below sent alongside it wins. Or explicit fields with **required** `title` and `start`. `201` with `{ reminder, understood }` |
 | GET    | `/api/v1/reminders/:id`          | One reminder, deleted or not                                                                                                                                                                                              |
-| PATCH  | `/api/v1/reminders/:id`          | Change some of `title, notes, start, zone, repeat, important, alerts`, with **required** `rev`. `409` if it changed since (body has `current`)                                                                            |
+| PATCH  | `/api/v1/reminders/:id`          | Change some of `title, notes, start, zone, repeat, important, alerts, born`, with **required** `rev`. `409` if it changed since (body has `current`)                                                                      |
 | POST   | `/api/v1/reminders/:id/complete` | Done. Optional `{ "due": "..." }`: the occurrence you mean; `409` if it is no longer current                                                                                                                              |
 | POST   | `/api/v1/reminders/:id/skip`     | Repeats only: move past the current occurrence. Optional `due`, as for complete                                                                                                                                           |
 | POST   | `/api/v1/reminders/:id/snooze`   | `{ "until": "1h" }`, a span (`30m`, `2 hours`, `3 days`), a wall time, or a time with an offset (`2026-11-01T18:00-05:00`); impossible dates are a `400`. Optional `due`                                                  |
@@ -48,7 +49,7 @@ Read the URL from `$NUDGE_URL` and the token from `$NUDGE_TOKEN`. If they aren't
 | DELETE | `/api/v1/reminders/:id`          | Soft delete                                                                                                                                                                                                               |
 | POST   | `/api/v1/reminders/:id/restore`  | Undo a delete                                                                                                                                                                                                             |
 
-Fields: `title` (1–200 chars), `notes` (up to 4000), `start` (wall time of the first occurrence, which anchors a repeat), `zone` (`null` or a time zone), `repeat` (`null` or `{ "rule": "FREQ=WEEKLY;BYDAY=MO,TH", "anchor": "schedule" }`; a `completion` anchor takes only `FREQ` and `INTERVAL`), `important` (boolean), `alerts` (minutes).
+Fields: `title` (1–200 chars), `notes` (up to 4000), `start` (wall time of the first occurrence, which anchors a repeat), `zone` (`null` or a time zone), `repeat` (`null` or `{ "rule": "FREQ=WEEKLY;BYDAY=MO,TH", "anchor": "schedule" }`; a `completion` anchor takes only `FREQ` and `INTERVAL`), `important` (boolean), `alerts` (minutes), `kind` (`reminder`, the default, or `birthday`), `born` (birthdays only: `null` or a year, not in the future).
 
 Every write accepts an **`Idempotency-Key`** header: make up one key per change (a UUID) and send the same key with the same request if you retry it. The retry changes nothing and gets exactly the response the first one got (including `understood`), so a timeout never completes two occurrences or creates a duplicate. A used key sent with any other request is refused with `422` and changes nothing. Only a write that succeeds uses up its key: a `4xx` is not stored, so after fixing the request (or once it makes sense, say after a `409`) you can send it again with the same key. Always send one on writes.
 
@@ -71,6 +72,13 @@ curl -s -X POST "$API/reminders" -H "$AUTH" -H "Idempotency-Key: $(uuidgen)" \
 # Exact fields instead of text
 curl -s -X POST "$API/reminders" -H "$AUTH" -H "Idempotency-Key: $(uuidgen)" \
   -d '{"title":"Dentist","start":"2026-11-05T15:00","notes":"Bring the insurance card"}' | jq '.reminder | {id, due}'
+
+# A birthday: the person's name, and the date with any time
+curl -s -X POST "$API/reminders" -H "$AUTH" -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"kind":"birthday","title":"Riya","start":"2026-03-20T09:00","born":2002}' | jq '.reminder | {id, due}'
+
+# Birthdays, next one first
+curl -s "$API/reminders?kind=birthday" -H "$AUTH" | jq '.reminders[] | {title, due, born}'
 
 # What's late, what's left today, and what's next
 curl -s "$API/today" -H "$AUTH" | jq '{now, late: [.late[].title], today: [.today[] | {title, due}], next: .next | {title, due}}'

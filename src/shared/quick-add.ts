@@ -280,6 +280,7 @@ export function fieldsFromText(
   const parsed = parseQuickAdd(text, now, zone);
   if (parsed.title === '') return null;
   const fields: ReminderFields = {
+    kind: 'reminder',
     title: parsed.title,
     notes: '',
     start: parsed.start ?? suggestedStart(now, zone),
@@ -287,6 +288,7 @@ export function fieldsFromText(
     repeat: parsed.repeat,
     important: parsed.important,
     alerts: [],
+    born: null,
   };
   return { fields: { ...fields, start: firstDue(fields, now, zone) ?? fields.start }, parsed };
 }

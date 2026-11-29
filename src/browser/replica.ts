@@ -1,4 +1,5 @@
 import type { Change, InstanceZone, SyncResponse } from '../shared/api';
+import { parseOp } from '../shared/input';
 import { applyOp } from '../shared/ops';
 import type { FollowUpSetting } from '../shared/fire';
 import { fromStored, type Reminder } from '../shared/reminder';
@@ -9,30 +10,48 @@ export class Replica {
   version = 0;
   zone: InstanceZone | null = null;
   followUp: FollowUpSetting | null = null;
+  birthdays: boolean | null = null;
+  /** Holds every birthday up to `version`, which a replica an older bundle saved may not. */
+  private complete = true;
 
   constructor(snapshot?: Snapshot) {
     if (!snapshot) return;
     this.version = snapshot.version;
     this.zone = snapshot.zone ?? null;
     this.followUp = snapshot.followUp ?? null;
-    for (const reminder of snapshot.reminders) this.server.set(reminder.id, fromStored(reminder));
+    this.birthdays = snapshot.birthdaysOn ?? null;
+    this.complete = snapshot.birthdays !== undefined;
+    for (const reminder of [...snapshot.reminders, ...(snapshot.birthdays ?? [])]) {
+      this.server.set(reminder.id, fromStored(reminder));
+    }
   }
 
-  receive(response: SyncResponse, since = this.version): void {
+  /** The version to sync birthdays from: the start, until this replica is known to hold every one. */
+  birthdaysSince(): number {
+    return this.complete ? this.version : 0;
+  }
+
+  receive(response: SyncResponse, since = this.version, birthdaysSince = since): void {
     if (response.version < this.version && !(response.reset && this.version >= since)) return;
     if (response.reset) this.server.clear();
-    for (const reminder of response.reminders) this.server.set(reminder.id, reminder);
+    // A server from before birthdays, after a rollback, sends rows without their kind and none of its birthdays.
+    for (const reminder of response.reminders) this.server.set(reminder.id, fromStored(reminder));
     this.version = response.version;
     this.zone = response.zone;
     this.followUp = response.followUp;
+    this.birthdays = response.birthdays ?? null;
+    this.complete = response.birthdays !== undefined && (this.complete || birthdaysSince === 0 || response.reset);
   }
 
   snapshot(): Snapshot {
+    const all = [...this.server.values()];
     return {
       version: this.version,
-      reminders: [...this.server.values()],
+      reminders: all.filter((reminder) => reminder.kind === 'reminder'),
+      birthdays: this.complete ? all.filter((reminder) => reminder.kind === 'birthday') : undefined,
       zone: this.zone ?? undefined,
       followUp: this.followUp ?? undefined,
+      birthdaysOn: this.birthdays ?? undefined,
     };
   }
 
@@ -47,8 +66,10 @@ export class Replica {
 
   view(pending: readonly Change[], zone: string): Reminder[] {
     const merged = new Map(this.server);
-    for (const { op, at } of pending) {
-      const next = applyOp(merged.get(op.id), op, { now: at, zone });
+    for (const { op: queued, at } of pending) {
+      // An older bundle may have queued it without fields added since, which reading it again fills in.
+      const op = parseOp(queued);
+      const next = op && applyOp(merged.get(op.id), op, { now: at, zone });
       if (next) merged.set(next.id, next);
     }
     return [...merged.values()];

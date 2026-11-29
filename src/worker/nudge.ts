@@ -238,7 +238,7 @@ export class Nudge {
   }
 
   private async sync(
-    { since, zone, changes, theme, zoneChoice, followUpChoice }: SyncRequest,
+    { since, zone, changes, theme, zoneChoice, followUpChoice, birthdaysChoice, birthdaysSince }: SyncRequest,
     device: DeviceRow,
   ): Promise<SyncResponse> {
     const now = this.runtime.now();
@@ -263,6 +263,10 @@ export class Nudge {
         this.scheduler.chooseFollowUp(followUpChoice.followUp, madeAt(followUpChoice.at));
         this.store.recordApplied(followUpChoice.id, now);
       }
+      if (birthdaysChoice && !this.store.applied(birthdaysChoice.id)) {
+        this.scheduler.chooseBirthdays(birthdaysChoice.birthdays, madeAt(birthdaysChoice.at));
+        this.store.recordApplied(birthdaysChoice.id, now);
+      }
     });
     const version = this.store.version();
     await this.scheduler.rearm();
@@ -271,11 +275,15 @@ export class Nudge {
     const reset = since > version;
     return {
       version,
-      reminders: this.store.changedSince(reset ? 0 : since),
+      // Catching up on birthdays sends reminders from as far back too, which a replica takes in as they are.
+      reminders: this.store
+        .changedSince(reset ? 0 : Math.min(since, birthdaysSince ?? since))
+        .filter((reminder) => birthdaysSince !== null || reminder.kind === 'reminder'),
       reset,
       theme: this.store.theme(),
       zone: this.store.zone(),
       followUp: this.store.followUp(),
+      birthdays: this.store.birthdays(),
     };
   }
 }

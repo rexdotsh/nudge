@@ -1,5 +1,5 @@
 import { FOLLOW_UP_SPAN_MS, dueAt, instantOf, local, occurrenceAfter, resumed, type Reminder } from './reminder';
-import { DAY_MS, HOUR_MS, MINUTE_MS, formatLocal, toInstant, toLocal } from './time';
+import { DAY_MS, HOUR_MS, MINUTE_MS, epochDay, formatLocal, fromEpochDay, toInstant, toLocal } from './time';
 
 export const NAG_INTERVAL_MS = 5 * MINUTE_MS;
 export const NAG_LIMIT = (2 * HOUR_MS) / NAG_INTERVAL_MS;
@@ -102,8 +102,8 @@ function upcomingEarlySteps(reminder: Reminder, due: number, zone: string): Aler
  * swallow one. A snooze still to end holds it back, and an important reminder nags instead.
  */
 function followUpStep(reminder: Reminder, followUp: FollowUpSetting): AlertStep[] {
-  const { cameUp, due, snoozedUntil, important } = reminder;
-  if (!cameUp || cameUp.due !== due || important || followUp === 'off') return [];
+  const { cameUp, due, snoozedUntil, important, kind } = reminder;
+  if (!cameUp || cameUp.due !== due || important || kind === 'birthday' || followUp === 'off') return [];
   if (snoozedUntil !== null && snoozedUntil > cameUp.at) return [];
   const { followedUpAt } = cameUp;
   if (typeof followUp === 'number' && followedUpAt !== null) return [];
@@ -131,7 +131,7 @@ function earliest(reminder: Reminder, zone: string, followUp: FollowUpSetting): 
   if (reminder.deleted || reminder.due === null || due === null) return null;
   if (reminder.paused) return reminder.paused.until === null ? null : { at: reminder.paused.until, resume: true };
   const next = occurrenceAfter(reminder, due, zone);
-  const roll = next === null ? null : { at: instantOf(reminder, next, zone), roll: next };
+  const roll = next === null ? null : { at: rollAt(reminder, reminder.due, next, zone), roll: next };
   const alerts = [
     ...alertSteps(reminder, due, reminder.due),
     ...followUpStep(reminder, followUp),
@@ -140,6 +140,12 @@ function earliest(reminder: Reminder, zone: string, followUp: FollowUpSetting): 
   const at = Math.min(roll?.at ?? Infinity, ...alerts.map((step) => step.at));
   if (roll && roll.at === at) return roll;
   return at === Infinity ? null : { at, alerts: alerts.filter((step) => step.at === at) };
+}
+
+/** A reminder moves on when its next occurrence comes; a birthday at the end of its day, so it is today's all day. */
+function rollAt(reminder: Reminder, due: string, next: string, zone: string): number {
+  if (reminder.kind === 'reminder') return instantOf(reminder, next, zone);
+  return toInstant({ ...fromEpochDay(epochDay(local(due)) + 1), hour: 0, minute: 0 }, zone);
 }
 
 export function nextFireAt(reminder: Reminder, zone: string, followUp: FollowUpSetting): number | null {

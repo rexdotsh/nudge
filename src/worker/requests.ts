@@ -5,6 +5,7 @@ import {
   THEMES,
   type AgentReminder,
   type ApiError,
+  type BirthdaysChoice,
   type Change,
   type DeviceInput,
   type DeviceRoute,
@@ -127,9 +128,28 @@ function followUpChoice(value: unknown): FollowUpChoice | null {
   return { id, followUp: known, at };
 }
 
+function birthdaysChoice(value: unknown): BirthdaysChoice | null {
+  // Bundles from before birthdays leave it out.
+  if (value === undefined || value === null) return null;
+  const { id, birthdays, at } = record(value);
+  if (!isUlid(id) || typeof birthdays !== 'boolean' || !isInteger(at, 0, Number.MAX_SAFE_INTEGER)) invalid();
+  return { id, birthdays, at };
+}
+
 function syncRequest(value: unknown): SyncRequest {
-  const { since, zone, changes, theme, zoneChoice: zoned, followUpChoice: followUp } = record(value);
+  const {
+    since,
+    zone,
+    changes,
+    theme,
+    zoneChoice: zoned,
+    followUpChoice: followUp,
+    birthdaysChoice: birthdays,
+    birthdaysSince,
+  } = record(value);
   if (!isInteger(since, 0, Number.MAX_SAFE_INTEGER) || !isZone(zone)) invalid();
+  // Bundles from before birthdays leave it out.
+  if (!(birthdaysSince === undefined || birthdaysSince === null || isInteger(birthdaysSince, 0, since))) invalid();
   if (!Array.isArray(changes) || changes.length > MAX_CHANGES) invalid();
   return {
     since,
@@ -138,6 +158,8 @@ function syncRequest(value: unknown): SyncRequest {
     theme: themeChoice(theme),
     zoneChoice: zoneChoice(zoned),
     followUpChoice: followUpChoice(followUp),
+    birthdaysChoice: birthdaysChoice(birthdays),
+    birthdaysSince: birthdaysSince ?? null,
   };
 }
 

@@ -1,4 +1,4 @@
-import type { SyncResponse } from '../shared/api';
+import type { SyncRequest, SyncResponse } from '../shared/api';
 import { parseOp } from '../shared/input';
 import type { Op } from '../shared/ops';
 import { ulid } from '../shared/ulid';
@@ -28,10 +28,14 @@ export function enqueue(ops: readonly Op[]): Promise<Local> {
   return updateLocal((local) => ({ ...local, pending: [...local.pending, ...changes] }));
 }
 
-export function commit(response: SyncResponse, since: number, acknowledged: ReadonlySet<string>): Promise<Local> {
+export function commit(
+  response: SyncResponse,
+  { since, birthdaysSince, changes }: Pick<SyncRequest, 'since' | 'birthdaysSince' | 'changes'>,
+): Promise<Local> {
+  const acknowledged = new Set(changes.map((change) => change.opId));
   return updateLocal((local) => {
     const replica = new Replica(local.replica);
-    replica.receive(response, since);
+    replica.receive(response, since, birthdaysSince ?? since);
     return { replica: replica.snapshot(), pending: local.pending.filter((change) => !acknowledged.has(change.opId)) };
   });
 }

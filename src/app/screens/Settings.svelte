@@ -176,6 +176,15 @@
         }}
       />
     </div>
+    <label class="field">
+      <span>Birthdays<small>Keep birthdays on their own screen</small></span>
+      <input
+        class="toggle"
+        type="checkbox"
+        checked={app.birthdays}
+        onchange={(event) => void app.chooseBirthdays(event.currentTarget.checked)}
+      />
+    </label>
   </div>
 
   <h2 class="label">Time zone</h2>

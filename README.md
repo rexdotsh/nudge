@@ -15,6 +15,7 @@ Personal reminders that show up on time. An installable PWA for iPhone, Android,
 - Real calendar repeats, plus "every 3 days after done", and a pause for when you're away.
 - Web Push on time, with retries and Telegram alerts if something's off.
 - Swiped a notification away and forgot? Turn on a "still to do" reminder that follows once, or every so often until it's done (for up to a day).
+- Birthdays, if you want them, on their own: a heads-up a week before and a note on the day, never a to-do.
 - One time zone on every device: it follows you when you travel, or stays where you fix it.
 - Local first, works offline.
 

@@ -111,6 +111,18 @@ export class Store {
     return true;
   }
 
+  birthdays(): boolean {
+    return this.meta('birthdays') === 'true';
+  }
+
+  /** A change takes a version even when no reminder moves with it, so every device hears of it. Returns whether it changed. */
+  setBirthdays(on: boolean): boolean {
+    if (on === this.birthdays()) return false;
+    this.nextVersion();
+    this.setMeta('birthdays', String(on));
+    return true;
+  }
+
   private decoded(query: string, ...bindings: SqlValue[]): Reminder[] {
     return this.sql
       .exec<{ data: string }>(query, ...bindings)
