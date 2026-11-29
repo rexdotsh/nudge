@@ -13,6 +13,7 @@
   import { swap } from './lib/motion.svelte';
   import { ui } from './lib/ui.svelte';
   import Enroll from './screens/Enroll.svelte';
+  import Birthdays from './screens/Birthdays.svelte';
   import Home from './screens/Home.svelte';
   import Install from './screens/Install.svelte';
   import InstallOffer from './screens/InstallOffer.svelte';
@@ -24,10 +25,12 @@
   /** Set up on this device just now: once that is done, Android is offered the app. */
   let settingUp = false;
   let offerApp = $state(false);
-  let screen = $state<'home' | 'settings'>('home');
+  let screen = $state<'home' | 'settings' | 'birthdays'>('home');
+  let birthday = $state<string | null>(null);
 
   function follow(link: URLSearchParams) {
-    screen = link.has('settings') ? 'settings' : 'home';
+    birthday = link.get('birthday');
+    screen = link.has('settings') ? 'settings' : birthday ? 'birthdays' : 'home';
     const opening = link.get('open');
     if (opening) ui.edit(opening);
   }
@@ -114,7 +117,13 @@
     <InstallOffer onDone={() => (offerApp = false)} />
   {:else if screen === 'settings'}
     <Settings onBack={() => swap(() => (screen = 'home'), 'back')} />
+  {:else if screen === 'birthdays' && app.birthdays}
+    <Birthdays onBack={() => swap(() => (screen = 'home'), 'back')} bind:opened={birthday} />
   {:else}
-    <Home onSettings={() => swap(() => (screen = 'settings'), 'forward')} composing={link.has('new')} />
+    <Home
+      onSettings={() => swap(() => (screen = 'settings'), 'forward')}
+      onBirthdays={() => swap(() => (screen = 'birthdays'), 'forward')}
+      composing={link.has('new')}
+    />
   {/if}
 {/if}

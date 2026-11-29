@@ -20,6 +20,7 @@ const formatters = memoize((zone) => {
     longDate: style({ dateStyle: 'full' }),
     day: style({ day: 'numeric' }),
     month: style({ month: 'long', year: 'numeric' }),
+    monthName: style({ month: 'long' }),
   };
 });
 

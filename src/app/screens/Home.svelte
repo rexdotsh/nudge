@@ -14,6 +14,7 @@
   import Toast from '../components/Toast.svelte';
   import { remove, reopen } from '../lib/actions';
   import { app } from '../lib/app.svelte';
+  import { upcoming } from '../lib/birthdays';
   import { dayHeading, whenLabel, zoneLabel, zonePlace } from '../lib/format';
   import { glide } from '../lib/motion.svelte';
   import { triage } from '../../shared/triage';
@@ -22,7 +23,11 @@
   import { SETTINGS, shortcut, tip } from '../lib/shortcuts';
   import { ui } from '../lib/ui.svelte';
 
-  let { onSettings, composing = false }: { onSettings: () => void; composing?: boolean } = $props();
+  let {
+    onSettings,
+    onBirthdays,
+    composing = false,
+  }: { onSettings: () => void; onBirthdays: () => void; composing?: boolean } = $props();
 
   let showCompleted = $state(false);
   let page: HTMLElement | undefined = $state();
@@ -30,7 +35,18 @@
   const day = $derived(dayHeading(app.now, app.zone));
   const lists = $derived(triage(app.reminders, app.now, app.zone));
   const completed = $derived(recentlyCompleted(app.reminders, app.now));
-  const editing = $derived(app.reminders.find((reminder) => reminder.id === ui.editing && !reminder.deleted));
+  const celebrating = $derived.by(() => {
+    if (!app.birthdays) return null;
+    const today = upcoming(app.reminders, app.now, app.zone).filter(({ days }) => days === 0);
+    const [first, second] = today;
+    if (!first) return null;
+    if (today.length > 2) return { whose: `${today.length} birthdays today`, turns: null };
+    if (second) return { whose: `${first.birthday.title}'s and ${second.birthday.title}'s birthdays`, turns: null };
+    return { whose: `${first.birthday.title}'s birthday`, turns: first.turns };
+  });
+  const editing = $derived(
+    app.reminders.find((reminder) => reminder.id === ui.editing && reminder.kind === 'reminder' && !reminder.deleted),
+  );
   const sheet = $derived.by(() => {
     const open = ui.sheet;
     const reminder = open && app.reminders.find((candidate) => candidate.id === open.id);
@@ -68,13 +84,27 @@
 
 <div class="page home" bind:this={page}>
   <header>
-    <h1>
-      {day.weekday} <span>{day.date}</span>{#if app.away}<span title={zoneLabel(app.zone, app.now)}
-          >{` · Times in ${zonePlace(app.zone)}`}</span
-        >{/if}
-    </h1>
+    <div>
+      <h1>
+        {day.weekday} <span>{day.date}</span>{#if app.away}<span title={zoneLabel(app.zone, app.now)}
+            >{` · Times in ${zonePlace(app.zone)}`}</span
+          >{/if}
+      </h1>
+      {#if celebrating}
+        <button class="celebrating press" onclick={onBirthdays}
+          ><Icon name="cake" size={14} /><strong>{celebrating.whose}</strong>{#if celebrating.turns !== null}<span
+              >· turns {celebrating.turns}</span
+            >{/if}</button
+        >
+      {/if}
+    </div>
     <div class="tools">
       {#if !app.online}<span class="chip">Offline</span>{/if}
+      {#if app.birthdays}
+        <button class="round press" onclick={onBirthdays} aria-label="Birthdays" title="Birthdays"
+          ><Icon name="cake" size={16} /></button
+        >
+      {/if}
       <button class="round press" onclick={onSettings} aria-label="Settings" title={tip('Settings', SETTINGS)}
         ><Icon name="settings" size={16} /></button
       >
@@ -189,6 +219,24 @@
   h1 span {
     color: var(--muted);
     font-weight: 400;
+  }
+
+  .celebrating {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    color: var(--accent);
+    font-size: 13.5px;
+    text-align: left;
+  }
+
+  .celebrating strong {
+    font-weight: 600;
+  }
+
+  .celebrating span {
+    color: var(--muted);
   }
 
   .tools {
