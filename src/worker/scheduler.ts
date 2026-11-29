@@ -80,6 +80,19 @@ export class Scheduler {
     for (const reminder of this.store.reminders()) this.save(followUpFrom(reminder, followUp, now));
   }
 
+  /**
+   * Birthdays roll on and plan their notices while off, so they are never sent; turning them on goes on from what
+   * comes next, with no backlog. Off stops what is already queued.
+   */
+  chooseBirthdays(on: boolean, at: number): void {
+    if (at < Number(this.store.meta('birthdays_at') ?? 0)) return;
+    this.store.setMeta('birthdays_at', String(at));
+    if (!this.store.setBirthdays(on) || on) return;
+    for (const reminder of this.store.reminders()) {
+      if (reminder.kind === 'birthday') this.store.deliveries.cancelForReminder(reminder.id);
+    }
+  }
+
   save(reminder: Reminder): void {
     this.store.saveReminder(reminder, nextFireAt(reminder, this.zone(), this.store.followUp()));
   }
@@ -189,9 +202,10 @@ export class Scheduler {
   private async process(now: number): Promise<void> {
     const zone = this.zone();
     const followUp = this.store.followUp();
+    const birthdays = this.store.birthdays();
     const fired = this.store.dueReminders(now).map((previous) => {
       const { reminder, notices } = fire(previous, now, zone, followUp);
-      return { previous, reminder, notices };
+      return { previous, reminder, notices: reminder.kind === 'birthday' && !birthdays ? [] : notices };
     });
     const updated = new Map(fired.map(({ reminder }) => [reminder.id, reminder]));
     const badge = lateCount(

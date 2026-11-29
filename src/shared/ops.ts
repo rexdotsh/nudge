@@ -1,4 +1,5 @@
 import { dueAfterCompletion, dueAt, firstDue, resumed, type Reminder, type ReminderFields } from './reminder';
+import { toLocal } from './time';
 
 export type Op =
   | { type: 'put'; id: string; fields: ReminderFields }
@@ -64,10 +65,17 @@ function settle(current: Reminder, due: string | null, now: number): Reminder {
   };
 }
 
+/** Whether a put can apply: a reminder never becomes a birthday or stops being one, and nobody is born in the future. */
+function canPut(current: Reminder | undefined, { kind, born }: ReminderFields, { now, zone }: Clock): boolean {
+  return (current === undefined || current.kind === kind) && (born === null || born <= toLocal(now, zone).year);
+}
+
 export function applyOp(current: Reminder | undefined, op: Op, clock: Clock): Reminder | null {
   const { now, zone } = clock;
-  if (op.type === 'put') return put(current, op.id, op.fields, clock);
+  if (op.type === 'put') return canPut(current, op.fields, clock) ? put(current, op.id, op.fields, clock) : null;
   if (!current) return null;
+  // A birthday has nothing to do: it moves on to the next year by itself.
+  if (current.kind === 'birthday' && op.type !== 'delete' && op.type !== 'restore') return null;
   // A paused series has no current occurrence to act on.
   const isCurrent = (due: string) => current.due === due && current.paused === null;
   switch (op.type) {

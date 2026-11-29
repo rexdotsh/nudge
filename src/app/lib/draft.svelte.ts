@@ -18,6 +18,7 @@ export class Draft {
   showZone = $state(false);
 
   readonly fields = $derived.by<ReminderFields>(() => ({
+    kind: this.original.kind,
     title: this.title.trim(),
     notes: this.notes,
     start: `${this.date}T${this.repeat.time ?? this.time}`,
@@ -25,6 +26,7 @@ export class Draft {
     repeat: this.repeat.repeat,
     important: this.important,
     alerts: this.alerts.minutes,
+    born: this.original.born,
   }));
   readonly parsed = $derived.by(() =>
     this.repeat.understood && this.alerts.understood ? parseFields(this.fields) : null,

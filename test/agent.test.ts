@@ -294,11 +294,31 @@ describe('agent input', () => {
     ],
     ['a status that does not exist', 'list', { query: { status: 'urgent' } }, 'bad_request'],
     ['a limit out of range', 'list', { query: { limit: '0' } }, 'bad_request'],
+    ['a kind that does not exist', 'list', { query: { kind: 'anniversary' } }, 'bad_request'],
+    [
+      'a birthday of someone not born yet',
+      'create',
+      { body: { kind: 'birthday', title: 'x', start: TOMORROW, born: 2027 } },
+      'bad_request',
+    ],
+    ['a year of birth on a reminder', 'create', { body: { title: 'x', start: TOMORROW, born: 1990 } }, 'bad_request'],
   ])('rejects %s', async (_, route, parts, error) => {
     await create({ text: 'call mom sunday 6pm' });
     const before = await everything();
     expect(await call(route, parts)).toMatchObject({ ok: false, error });
     expect(await everything()).toEqual(before);
+  });
+
+  test('a birthday is made from its fields, listed apart, never in today, and has nothing to act on', async () => {
+    const body = { kind: 'birthday', title: 'Riya', start: '2026-10-12T18:00', born: 2002 };
+    const { reminder } = await create(body);
+    expect(reminder).toMatchObject({ kind: 'birthday', due: '2026-10-12T09:00', alerts: [7 * 24 * 60], late: false });
+    const listed = await h.ok('list', envelope({ query: { kind: 'birthday' } }), agent);
+    expect(listed.reminders.map(({ id }) => id)).toEqual([reminder.id]);
+    expect(await h.ok('today', envelope(), agent)).toMatchObject({ late: [], today: [], next: null });
+    expect(await call('act', { id: reminder.id, action: 'complete' })).toMatchObject({ ok: false, error: 'conflict' });
+    const turned = envelope({ id: reminder.id, body: { rev: reminder.rev, kind: 'reminder' } });
+    expect(await h.call('update', turned, agent)).toMatchObject({ ok: false, error: 'bad_request' });
   });
 
   test.each([
@@ -308,8 +328,9 @@ describe('agent input', () => {
     'standup weekdays 9:30am',
   ])('text becomes the reminder the app would make: %s', async (text) => {
     const { reminder } = await create({ text });
-    const { title, notes, start, zone, repeat, important, alerts } = reminder;
+    const { kind, title, notes, start, zone, repeat, important, alerts, born } = reminder;
     const made = {
+      kind,
       title,
       notes,
       start,
@@ -317,6 +338,7 @@ describe('agent input', () => {
       important,
       alerts,
       repeat: repeat && { rule: repeat.rule, anchor: repeat.anchor },
+      born,
     };
     expect(fieldsFromText(text, h.state.now, ZONE)?.fields).toEqual(made);
   });

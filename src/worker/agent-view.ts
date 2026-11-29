@@ -7,10 +7,11 @@ export function agentReminder(reminder: Reminder, now: number, zone: string, loc
   const own = reminder.zone ?? zone;
   const instant = (at: number) => formatInstant(at, zone);
   const due = dueAt(reminder, zone);
-  const { title, notes, start, important, alerts, repeat, paused, snoozedUntil, completedAt } = reminder;
+  const { kind, title, notes, start, important, alerts, repeat, paused, snoozedUntil, completedAt, born } = reminder;
   return {
     id: reminder.id,
     rev: reminder.revision,
+    kind,
     title,
     due: reminder.due,
     dueAt: due === null ? null : formatInstant(due, own),
@@ -24,6 +25,7 @@ export function agentReminder(reminder: Reminder, now: number, zone: string, loc
     notes,
     start,
     zone: reminder.zone,
+    born,
     deleted: reminder.deleted,
     completedAt: completedAt === null ? null : instant(completedAt),
     createdAt: instant(reminder.createdAt),

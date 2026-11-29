@@ -23,7 +23,9 @@ const FOCUS_WINDOW_MS = 3 * HOUR_MS;
 const backAt = ({ paused }: Reminder) => paused?.until ?? Number.MAX_SAFE_INTEGER;
 
 export function sections(reminders: readonly Reminder[], now: number, zone: string): Sections {
-  const open = reminders.filter((reminder) => !reminder.deleted && reminder.due !== null);
+  const open = reminders.filter(
+    (reminder) => reminder.kind === 'reminder' && !reminder.deleted && reminder.due !== null,
+  );
   const entries = open
     .filter((reminder) => reminder.paused === null)
     .map((reminder) => ({ reminder, at: shownAt(reminder, now, zone) ?? now, late: isLate(reminder, now, zone) }))

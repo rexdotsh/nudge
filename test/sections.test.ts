@@ -10,7 +10,17 @@ const ZONE = 'Asia/Kolkata';
 const NOW = Date.UTC(2026, 9, 12, 10, 30);
 
 function reminder(start: string, overrides: Partial<Reminder> = {}): Reminder {
-  const fields = { title: start, notes: '', start, zone: null, repeat: null, important: false, alerts: [] };
+  const fields = {
+    kind: 'reminder' as const,
+    title: start,
+    notes: '',
+    start,
+    zone: null,
+    repeat: null,
+    important: false,
+    alerts: [],
+    born: null,
+  };
   const created = applyOp(undefined, { type: 'put', id: ulid(), fields }, { now: NOW - 48 * HOUR_MS, zone: ZONE });
   if (!created) throw new Error('create failed');
   return { ...created, ...overrides };

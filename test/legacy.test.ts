@@ -21,6 +21,7 @@ test('a tab running a bundle from before pausing never finds the new ops under i
       type: 'put',
       id: ID,
       fields: {
+        kind: 'reminder' as const,
         title: 'Water the plants',
         notes: '',
         start: '2026-10-12T09:00',
@@ -28,6 +29,7 @@ test('a tab running a bundle from before pausing never finds the new ops under i
         repeat: { rule: 'FREQ=DAILY', anchor: 'schedule' },
         important: false,
         alerts: [],
+        born: null,
       },
     },
     { now: NOW, zone: ZONE },

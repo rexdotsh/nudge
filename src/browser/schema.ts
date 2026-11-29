@@ -1,4 +1,5 @@
 import type {
+  BirthdaysChoice,
   Change,
   FollowUpChoice,
   Health,
@@ -18,6 +19,13 @@ export interface Snapshot {
   zone?: InstanceZone;
   /** The instance's follow-up, from the same response; absent before the first sync and in older saves. */
   followUp?: FollowUpSetting;
+  /**
+   * Birthdays, kept apart from `reminders` so that a bundle from before them sharing this replica never lists them. A
+   * replica saved without it, by such a bundle, may lack some, so it syncs again from the start.
+   */
+  birthdays?: StoredReminder[];
+  /** Whether the instance has birthdays on, from the same response; absent before the first sync and in older saves. */
+  birthdaysOn?: boolean;
 }
 
 export interface Local {
@@ -38,7 +46,7 @@ export interface ThemeState {
   pending: ThemeChoice | null;
 }
 
-export const EMPTY_LOCAL: Local = { replica: { version: 0, reminders: [] }, pending: [] };
+export const EMPTY_LOCAL: Local = { replica: { version: 0, reminders: [], birthdays: [] }, pending: [] };
 
 export interface Schema {
   session: Session;
@@ -53,6 +61,8 @@ export interface Schema {
   zoneChoice: ZoneChoice | null;
   /** A follow-up setting chosen on this device and not yet answered by a sync. */
   followUpChoice: FollowUpChoice | null;
+  /** Birthdays turned on or off on this device and not yet answered by a sync. */
+  birthdaysChoice: BirthdaysChoice | null;
   zoneControls: boolean;
   health: Health;
   theme: ThemeState;

@@ -8,7 +8,7 @@ import {
 } from '../shared/api';
 import { LIMITS, parseFields } from '../shared/input';
 import { DURATION, durationMinutes } from '../shared/phrases';
-import type { ReminderFields } from '../shared/reminder';
+import { KINDS, type Kind, type ReminderFields } from '../shared/reminder';
 import { parseLocal } from '../shared/time';
 import { isUlid } from '../shared/ulid';
 import { isInteger, isText } from '../shared/validate';
@@ -24,6 +24,7 @@ export interface AgentEnvelope {
 }
 
 const SAMPLE: ReminderFields = {
+  kind: 'reminder',
   title: 'Sample',
   notes: '',
   start: '2026-01-01T09:00',
@@ -31,9 +32,11 @@ const SAMPLE: ReminderFields = {
   repeat: null,
   important: false,
   alerts: [],
+  born: null,
 };
 
 const EXPECTED: Record<keyof ReminderFields, string> = {
+  kind: `one of ${KINDS.join(', ')}; it cannot change`,
   title: `text, 1 to ${LIMITS.title} characters`,
   notes: `text, up to ${LIMITS.notes} characters`,
   start: 'a wall time like 2026-11-02T18:00',
@@ -42,6 +45,7 @@ const EXPECTED: Record<keyof ReminderFields, string> = {
     'null, or { "rule": an RRULE like "FREQ=WEEKLY;BYDAY=MO", "anchor": "schedule" or "completion" (FREQ and INTERVAL only) }',
   important: 'true or false',
   alerts: `up to ${LIMITS.alerts} distinct whole minutes before it is due, each 1 to ${LIMITS.alertMinutes}`,
+  born: 'null, or for a birthday the year of birth, not in the future',
 };
 
 const FIELD_KEYS = Object.keys(SAMPLE).filter((name): name is keyof ReminderFields => Object.hasOwn(SAMPLE, name));
@@ -67,7 +71,8 @@ function fieldChanges(body: Record<string, unknown>): Partial<ReminderFields> {
   const fields: Partial<ReminderFields> = {};
   for (const field of FIELD_KEYS) {
     if (!Object.hasOwn(body, field)) continue;
-    const parsed = parseFields({ ...SAMPLE, [field]: body[field] }) ?? invalid(`${field}: expected ${EXPECTED[field]}`);
+    const sample = field === 'born' ? { ...SAMPLE, kind: 'birthday' } : SAMPLE;
+    const parsed = parseFields({ ...sample, [field]: body[field] }) ?? invalid(`${field}: expected ${EXPECTED[field]}`);
     assign(fields, field, parsed);
   }
   return fields;
@@ -156,6 +161,11 @@ function status(value: unknown): ReminderStatus {
   );
 }
 
+function kind(value: unknown): Kind | null {
+  if (value === undefined) return null;
+  return KINDS.find((known) => known === value) ?? invalid(`kind: one of ${KINDS.join(', ')}`);
+}
+
 function limit(value: unknown): number {
   if (value === undefined) return 100;
   const parsed = Number(value);
@@ -164,8 +174,8 @@ function limit(value: unknown): number {
 
 export const AGENT_REQUESTS: { [R in AgentRoute]: (envelope: unknown) => AgentRoutes[R]['request'] } = {
   list: (value) => {
-    const { status: given, q, limit: count } = record(record(value).query);
-    return { status: status(given), q: isText(q, 200) ? q.trim() : '', limit: limit(count) };
+    const { status: given, q, limit: count, kind: wanted } = record(record(value).query);
+    return { status: status(given), q: isText(q, 200) ? q.trim() : '', limit: limit(count), kind: kind(wanted) };
   },
   today: () => null,
   get: (value) => ({ id: reminderId(record(value)) }),

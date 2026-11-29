@@ -15,6 +15,7 @@ const clock = { now: NOW, zone: ZONE };
 
 function reminder(daily: boolean, ...ops: Op[]): Reminder {
   const fields = {
+    kind: 'reminder' as const,
     title: 'Water plants',
     notes: '',
     start: DUE,
@@ -22,6 +23,7 @@ function reminder(daily: boolean, ...ops: Op[]): Reminder {
     repeat: daily ? { rule: 'FREQ=DAILY', anchor: 'schedule' as const } : null,
     important: false,
     alerts: [60],
+    born: null,
   };
   let current = applyOp(undefined, { type: 'put', id: ID, fields }, { now: NOW - 48 * HOUR_MS, zone: ZONE });
   for (const op of ops) current = current && applyOp(current, op, clock);

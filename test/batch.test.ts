@@ -6,6 +6,7 @@ import { ulid } from '../src/shared/ulid';
 
 function change(notes: string): Change {
   const fields = {
+    kind: 'reminder' as const,
     title: 'Pay rent',
     notes,
     start: '2026-10-12T09:00',
@@ -13,6 +14,7 @@ function change(notes: string): Change {
     repeat: null,
     important: false,
     alerts: [],
+    born: null,
   };
   return { opId: ulid(), op: { type: 'put', id: ulid(), fields }, at: 0 };
 }

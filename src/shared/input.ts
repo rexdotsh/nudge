@@ -1,8 +1,8 @@
 import type { Op } from './ops';
 import { FOLLOW_UP_EVERY_MINUTES, FOLLOW_UP_MINUTES, type FollowUpSetting } from './fire';
-import type { ReminderFields, Repeat } from './reminder';
+import { BIRTHDAY_TIME, KINDS, type ReminderFields, type Repeat } from './reminder';
 import { RuleError, parseRule, type Rule } from './rrule';
-import { isTimeZone, parseLocal } from './time';
+import { formatLocal, isRealDate, isTimeZone, parseLocal } from './time';
 import { isUlid } from './ulid';
 import { isInteger, isRecord, isText } from './validate';
 
@@ -49,10 +49,36 @@ export function parseFollowUpSetting(value: unknown): FollowUpSetting | null {
   return FOLLOW_UP_MINUTES.find((minutes) => minutes === value) ?? null;
 }
 
+/** A year to put a birthday without one in, a leap year so that February 29 is a date in it. */
+const ANY_YEAR = 2000;
+
+/**
+ * A birthday is a yearly rule at the notify time on the month and day of `start`, in the instance zone. February 29
+ * takes the last day of February, so it notifies on the 28th in other years.
+ */
+function birthday(fields: ReminderFields): ReminderFields | null {
+  const { month, day } = parseLocal(fields.start) ?? { month: 0, day: 0 };
+  const date = { year: fields.born ?? ANY_YEAR, month, day };
+  if (!isRealDate(date)) return null;
+  const monthDay = month === 2 && day === 29 ? -1 : day;
+  return {
+    ...fields,
+    start: formatLocal({ ...date, ...BIRTHDAY_TIME }),
+    zone: null,
+    repeat: { rule: `FREQ=YEARLY;BYMONTH=${month};BYMONTHDAY=${monthDay}`, anchor: 'schedule' },
+    important: false,
+  };
+}
+
 export function parseFields(value: unknown): ReminderFields | null {
   if (!isRecord(value)) return null;
   const { title, notes, start, zone, repeat, important, alerts } = value;
+  // Bundles from before birthdays leave both out.
+  const kind = KINDS.find((known) => known === (value.kind ?? 'reminder'));
+  const born = value.born ?? null;
   if (
+    kind === undefined ||
+    !(born === null || (kind === 'birthday' && isInteger(born, 1900, 9999))) ||
     !isText(title, LIMITS.title) ||
     title.trim() === '' ||
     !isText(notes, LIMITS.notes) ||
@@ -65,7 +91,8 @@ export function parseFields(value: unknown): ReminderFields | null {
   ) {
     return null;
   }
-  return {
+  const fields: ReminderFields = {
+    kind,
     title: title.trim(),
     notes,
     start,
@@ -73,7 +100,9 @@ export function parseFields(value: unknown): ReminderFields | null {
     repeat: repeat && { rule: repeat.rule, anchor: repeat.anchor },
     important,
     alerts: alerts.toSorted((a, b) => a - b),
+    born,
   };
+  return kind === 'birthday' ? birthday(fields) : fields;
 }
 
 export function parseOp(value: unknown): Op | null {

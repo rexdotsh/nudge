@@ -12,6 +12,7 @@ const NOW = Date.UTC(2026, 9, 11, 14, 0);
 const ID = ulid(NOW);
 
 const fields: ReminderFields = {
+  kind: 'reminder',
   title: 'Pay rent',
   notes: '',
   start: '2026-10-12T09:00',
@@ -19,6 +20,7 @@ const fields: ReminderFields = {
   repeat: null,
   important: false,
   alerts: [],
+  born: null,
 };
 
 function server(): Reminder {
@@ -43,6 +45,7 @@ test('pending changes are layered over the server state until the server acknowl
     reset: false,
     theme: 'classic',
     followUp: 30,
+    birthdays: false,
     zone: INSTANCE,
   });
   expect(replica.view([complete], ZONE)[0]).toMatchObject({ title: 'Pay rent (edited elsewhere)', due: null });
@@ -51,7 +54,15 @@ test('pending changes are layered over the server state until the server acknowl
 
 test('a reset drops everything the server no longer has', () => {
   const replica = new Replica({ version: 5, reminders: [server()] });
-  replica.receive({ version: 3, reminders: [], reset: true, theme: 'classic', zone: INSTANCE, followUp: 30 });
+  replica.receive({
+    version: 3,
+    reminders: [],
+    reset: true,
+    theme: 'classic',
+    zone: INSTANCE,
+    followUp: 30,
+    birthdays: false,
+  });
   expect(replica.view([], ZONE)).toEqual([]);
   expect(replica.version).toBe(3);
 });
@@ -64,6 +75,7 @@ test('a slower, older sync response never rolls the replica back', () => {
     reset: false,
     theme: 'classic',
     followUp: 30,
+    birthdays: false,
     zone: INSTANCE,
   });
   replica.receive({
@@ -72,6 +84,7 @@ test('a slower, older sync response never rolls the replica back', () => {
     reset: false,
     theme: 'classic',
     followUp: 30,
+    birthdays: false,
     zone: INSTANCE,
   });
   expect(replica.version).toBe(3);
@@ -87,7 +100,10 @@ test.each([
   (version, since, expected) => {
     const kept = { name: 'America/New_York', fixed: true };
     const replica = new Replica({ version, reminders: [server()], zone: kept });
-    replica.receive({ version: 3, reminders: [], reset: true, theme: 'classic', zone: INSTANCE, followUp: 30 }, since);
+    replica.receive(
+      { version: 3, reminders: [], reset: true, theme: 'classic', zone: INSTANCE, followUp: 30, birthdays: false },
+      since,
+    );
     expect(replica.version).toBe(expected);
     expect(replica.view([], ZONE)).toHaveLength(expected === 3 ? 0 : 1);
     expect(replica.zone).toEqual(expected === 3 ? INSTANCE : kept);

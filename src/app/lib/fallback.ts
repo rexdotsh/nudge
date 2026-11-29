@@ -40,8 +40,12 @@ export class Fallback {
 
   constructor(private readonly deps: FallbackDeps) {}
 
-  /** Plans nothing without a zone the server confirmed: one guessed could show a notice at the wrong time. */
-  schedule(reminders: readonly Reminder[], zone: string | null, enabled: boolean): void {
+  /**
+   * Plans nothing without a zone the server confirmed: one guessed could show a notice at the wrong time. Birthdays are
+   * left to the server's push, which alone knows whether they are on.
+   */
+  schedule(all: readonly Reminder[], zone: string | null, enabled: boolean): void {
+    const reminders = all.filter((reminder) => reminder.kind === 'reminder');
     this.generation++;
     // Watermarks are instants in the zone they were reached in; after a move the claims alone tell what was shown.
     if (zone !== this.zone) this.watermarks.clear();

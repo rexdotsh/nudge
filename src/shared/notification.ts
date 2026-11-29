@@ -1,6 +1,6 @@
 import { declarativeMessage, type DeclarativeMessage, type DeclarativeNotification } from 'declarative-web-push';
 import type { Notice } from './fire';
-import { dueAt, isSnoozed, local, type Reminder } from './reminder';
+import { BIRTHDAY_HEADS_UP, dueAt, isSnoozed, local, type Reminder } from './reminder';
 import { MINUTE_MS, wallMs } from './time';
 
 export interface PushData {
@@ -56,6 +56,25 @@ function bodyFor(reminder: Reminder, notice: Notice, due: number, view: Presenta
   }
 }
 
+function birthdayText(reminder: Reminder, notice: Notice, due: number, view: Presentation) {
+  const turns = reminder.born === null ? null : local(notice.due).year - reminder.born;
+  if (notice.alert !== 'early') {
+    return { title: `${reminder.title}'s birthday today 🎂`, body: turns === null ? 'Today' : `Turns ${turns}` };
+  }
+  const minutes = Math.round((due - notice.at) / MINUTE_MS);
+  const when = minutes === BIRTHDAY_HEADS_UP ? 'in a week' : relative(minutes, view.locale);
+  const date = new Intl.DateTimeFormat(view.locale, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: view.zone,
+  }).format(due);
+  return {
+    title: `${reminder.title}'s birthday is ${when}`,
+    body: turns === null ? date : `${date} · turns ${turns}`,
+  };
+}
+
 // Notices for different occurrences can share an instant, but one occurrence never has two at the same instant.
 export function fireId(reminderId: string, { at, due }: Pick<Notice, 'at' | 'due'>): string {
   return `${reminderId}@${at}/${due}`;
@@ -104,17 +123,23 @@ export function occurrenceTopic(reminderId: string, due: string): string {
 
 export function reminderMessage(reminder: Reminder, notice: Notice, view: Presentation): PushMessage {
   const due = dueAt({ ...reminder, due: notice.due }, view.zone) ?? notice.at;
+  const birthday = reminder.kind === 'birthday';
   return declarative(
     {
-      title: notice.alert === 'again' ? `Still to do: ${reminder.title}` : reminder.title,
-      body: bodyFor(reminder, notice, due, view),
+      ...(birthday
+        ? birthdayText(reminder, notice, due, view)
+        : {
+            title: notice.alert === 'again' ? `Still to do: ${reminder.title}` : reminder.title,
+            body: bodyFor(reminder, notice, due, view),
+          }),
       navigate: `${view.origin}/?open=${reminder.id}`,
       tag: occurrenceTag({ id: reminder.id, due: notice.due }),
       requireInteraction: reminder.important && notice.alert !== 'early',
       data: {
         fire: fireId(reminder.id, notice),
         notice: noticeKey(reminder.id, notice),
-        reminder: { id: reminder.id, due: notice.due },
+        // A birthday has nothing to act on, so its notification has no Done or Snooze.
+        reminder: birthday ? null : { id: reminder.id, due: notice.due },
         ...(notice.alert === 'again' && { followUp: true }),
       },
     },

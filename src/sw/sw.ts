@@ -128,7 +128,7 @@ self.addEventListener('push', (event) => {
 async function drain(): Promise<void> {
   const local = await readLocal();
   const changes = batch(local.pending, MAX_REQUEST_BYTES);
-  const since = local.replica.version;
+  const since = new Replica(local.replica).since();
   const response = await request('sync', {
     since,
     zone: currentZone(),
@@ -136,6 +136,8 @@ async function drain(): Promise<void> {
     theme: null,
     zoneChoice: null,
     followUpChoice: null,
+    birthdaysChoice: null,
+    knowsBirthdays: true,
   });
   const { pending } = await commit(response, since, new Set(changes.map((change) => change.opId)));
   if (pending.length > 0) await drain();

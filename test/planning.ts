@@ -15,6 +15,7 @@ export function at(wall: string, zone = ZONE): number {
 
 export function fields(overrides: Partial<ReminderFields> = {}): ReminderFields {
   return {
+    kind: 'reminder',
     title: 'Water the plants',
     notes: '',
     start: '2026-10-12T09:00',
@@ -22,6 +23,7 @@ export function fields(overrides: Partial<ReminderFields> = {}): ReminderFields 
     repeat: null,
     important: false,
     alerts: [],
+    born: null,
     ...overrides,
   };
 }

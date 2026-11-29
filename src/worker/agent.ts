@@ -10,7 +10,15 @@ import type {
 import { parseFields } from '../shared/input';
 import type { Op } from '../shared/ops';
 import { fieldsFromText, type QuickAdd } from '../shared/quick-add';
-import { fieldsOf, local, shownAt, snoozeFrom, type Reminder, type ReminderFields } from '../shared/reminder';
+import {
+  BIRTHDAY_HEADS_UP,
+  fieldsOf,
+  local,
+  shownAt,
+  snoozeFrom,
+  type Reminder,
+  type ReminderFields,
+} from '../shared/reminder';
 import type { SpanKind } from '../shared/scanner';
 import { MINUTE_MS, formatInstant, toInstant } from '../shared/time';
 import { sections } from '../shared/triage';
@@ -26,6 +34,7 @@ import type { Store } from './store';
 const RATE_LIMIT = 120;
 
 const BLANK: ReminderFields = {
+  kind: 'reminder',
   title: '',
   notes: '',
   start: '',
@@ -33,6 +42,7 @@ const BLANK: ReminderFields = {
   repeat: null,
   important: false,
   alerts: [],
+  born: null,
 };
 
 const STATUS: Record<ReminderStatus, (reminder: Reminder) => boolean> = {
@@ -62,6 +72,7 @@ function understood(text: string, { title, important }: ReminderFields, { spans,
 
 /** Why an op that was refused changed nothing, for the ones that can be refused. */
 function refusal(op: Op, current: Reminder): string {
+  if (current.kind === 'birthday') return 'a birthday moves on by itself; it can only be edited or deleted';
   if (op.type === 'reopen') return `rev ${op.revision} is stale; it changed since it was completed`;
   if (op.type === 'resume') return 'it is not paused';
   if (op.type === 'pause') return current.repeat ? 'the series has ended' : 'only repeating reminders can be paused';
@@ -94,12 +105,12 @@ export class Agents {
   }
 
   private readonly handlers: Handlers<AgentRoutes, Context> = {
-    list: ({ status, q, limit }, { now }) => {
+    list: ({ status, q, limit, kind }, { now }) => {
       const zone = this.scheduler.zone();
       const needle = q.toLowerCase();
       const matches = this.store
         .reminders()
-        .filter((reminder) => STATUS[status](reminder))
+        .filter((reminder) => STATUS[status](reminder) && (kind === null || reminder.kind === kind))
         .filter((reminder) => `${reminder.title}\n${reminder.notes}`.toLowerCase().includes(needle))
         .toSorted(
           (a, b) =>
@@ -124,7 +135,8 @@ export class Agents {
           text === null
             ? null
             : { text, ...(fieldsFromText(text, now, this.scheduler.zone()) ?? invalid('text: it has no title')) };
-        const merged = parseFields({ ...(typed?.fields ?? BLANK), ...fields }) ?? invalid('invalid reminder');
+        const blank = fields.kind === 'birthday' ? { ...BLANK, alerts: [BIRTHDAY_HEADS_UP] } : BLANK;
+        const merged = parseFields({ ...(typed?.fields ?? blank), ...fields }) ?? invalid('invalid reminder');
         return {
           op: { type: 'put', id: ulid(now), fields: merged },
           respond: (reminder) => ({
@@ -218,7 +230,11 @@ export class Agents {
       const { op, respond } = plan();
       const next = this.scheduler.commit(opId, op, now, now);
       if (!next) {
-        const current = this.store.reminder(op.id) ?? missing();
+        const current = this.store.reminder(op.id);
+        if (op.type === 'put') {
+          invalid(current && current.kind !== op.fields.kind ? 'kind: it cannot change' : 'born: it is in the future');
+        }
+        if (!current) missing();
         throw new Conflict(refusal(op, current), this.view(current, now));
       }
       const answer = respond(next);

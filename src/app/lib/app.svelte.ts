@@ -7,6 +7,7 @@ import { isWorkerMessage } from '../../browser/messages';
 import { commit, currentZone, enqueue, readLocal } from '../../browser/outbox';
 import {
   MAX_REQUEST_BYTES,
+  type BirthdaysChoice,
   type Change,
   type FollowUpChoice,
   type Health,
@@ -55,6 +56,10 @@ class App {
   private followUpChoice = $state.raw<FollowUpChoice | null>(null);
   /** The instance's follow-up, counting a choice not yet sent. */
   readonly followUp = $derived(this.followUpChoice?.followUp ?? this.confirmedFollowUp ?? DEFAULT_FOLLOW_UP);
+  private confirmedBirthdays = $state<boolean | null>(null);
+  private birthdaysChoice = $state.raw<BirthdaysChoice | null>(null);
+  /** Whether the instance has birthdays on, counting a choice not yet sent. */
+  readonly birthdays = $derived(this.birthdaysChoice?.birthdays ?? this.confirmedBirthdays ?? false);
   travelling = $state(false);
   zoneControls = $state(false);
   notifications = $state<PushPermission>(pushPermission());
@@ -167,6 +172,13 @@ class App {
     void this.sync();
   }
 
+  async chooseBirthdays(birthdays: boolean): Promise<void> {
+    const choice = { id: ulid(), birthdays, at: Date.now() };
+    await set('birthdaysChoice', choice);
+    this.birthdaysChoice = choice;
+    void this.sync();
+  }
+
   sync(): Promise<void> {
     if (this.inflight) {
       this.again = true;
@@ -191,27 +203,31 @@ class App {
     };
     const sent = batch(this.pending, MAX_REQUEST_BYTES);
     const sending: SyncRequest = {
-      since: this.replica.version,
+      since: this.replica.since(),
       zone: currentZone(),
       changes: sent,
       theme: appearance.pending,
       zoneChoice: this.zoneChoice,
       followUpChoice: this.followUpChoice,
+      birthdaysChoice: this.birthdaysChoice,
+      knowsBirthdays: true,
     };
     this.here = sending.zone;
     this.refresh();
     try {
       const response = await connection.sync(sending);
       if (this.connection !== connection) return;
-      const [local, zoneChoice, followUpChoice] = await Promise.all([
+      const [local, zoneChoice, followUpChoice, birthdaysChoice] = await Promise.all([
         commit(response, sending.since, new Set(sent.map((change) => change.opId))),
         update('zoneChoice', (choice = null) => (choice?.id === sending.zoneChoice?.id ? null : choice)),
         update('followUpChoice', (choice = null) => (choice?.id === sending.followUpChoice?.id ? null : choice)),
+        update('birthdaysChoice', (choice = null) => (choice?.id === sending.birthdaysChoice?.id ? null : choice)),
         appearance.receive(response, sending.theme),
       ]);
       if (local.pending.length > 0) this.again = true;
       this.zoneChoice = zoneChoice;
       this.followUpChoice = followUpChoice;
+      this.birthdaysChoice = birthdaysChoice;
       this.show(local);
       this.online = true;
       settled('synced');
@@ -253,16 +269,19 @@ class App {
       return;
     }
     this.freshness = 'catching-up';
-    if ((this.pending.length > 0 || appearance.pending || this.zoneChoice || this.followUpChoice) && this.token) {
+    const choices = appearance.pending || this.zoneChoice || this.followUpChoice || this.birthdaysChoice;
+    if ((this.pending.length > 0 || choices) && this.token) {
       void request(
         'sync',
         {
-          since: this.replica.version,
+          since: this.replica.since(),
           zone: this.here,
           changes: batch(this.pending, KEEPALIVE_BYTES),
           theme: appearance.pending,
           zoneChoice: this.zoneChoice,
           followUpChoice: this.followUpChoice,
+          birthdaysChoice: this.birthdaysChoice,
+          knowsBirthdays: true,
         },
         { keepalive: true, token: this.token },
       ).catch((error: unknown) => console.warn('flush on hide failed; it will be replayed on open', error));
@@ -308,13 +327,15 @@ class App {
   }
 
   private async reloadLocal(): Promise<void> {
-    const [local, zoneChoice, followUpChoice] = await Promise.all([
+    const [local, zoneChoice, followUpChoice, birthdaysChoice] = await Promise.all([
       readLocal(),
       get('zoneChoice'),
       get('followUpChoice'),
+      get('birthdaysChoice'),
     ]);
     this.zoneChoice = zoneChoice ?? null;
     this.followUpChoice = followUpChoice ?? null;
+    this.birthdaysChoice = birthdaysChoice ?? null;
     this.show(local);
   }
 
@@ -329,6 +350,7 @@ class App {
     this.zone = this.plannedZone ?? this.here;
     this.zoneFixed = this.replica.zone?.fixed ?? false;
     this.confirmedFollowUp = this.replica.followUp;
+    this.confirmedBirthdays = this.replica.birthdays;
     this.reminders = this.replica.view(this.pending, this.zone);
   }
 }

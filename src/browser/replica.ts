@@ -9,13 +9,25 @@ export class Replica {
   version = 0;
   zone: InstanceZone | null = null;
   followUp: FollowUpSetting | null = null;
+  birthdays: boolean | null = null;
+  /** Holds every birthday up to `version`, which a replica an older bundle saved may not. */
+  private complete = true;
 
   constructor(snapshot?: Snapshot) {
     if (!snapshot) return;
     this.version = snapshot.version;
     this.zone = snapshot.zone ?? null;
     this.followUp = snapshot.followUp ?? null;
-    for (const reminder of snapshot.reminders) this.server.set(reminder.id, fromStored(reminder));
+    this.birthdays = snapshot.birthdaysOn ?? null;
+    this.complete = snapshot.birthdays !== undefined;
+    for (const reminder of [...snapshot.reminders, ...(snapshot.birthdays ?? [])]) {
+      this.server.set(reminder.id, fromStored(reminder));
+    }
+  }
+
+  /** The version to sync from. */
+  since(): number {
+    return this.complete ? this.version : 0;
   }
 
   receive(response: SyncResponse, since = this.version): void {
@@ -25,14 +37,19 @@ export class Replica {
     this.version = response.version;
     this.zone = response.zone;
     this.followUp = response.followUp;
+    this.birthdays = response.birthdays;
+    this.complete ||= since === 0 || response.reset;
   }
 
   snapshot(): Snapshot {
+    const all = [...this.server.values()];
     return {
       version: this.version,
-      reminders: [...this.server.values()],
+      reminders: all.filter((reminder) => reminder.kind === 'reminder'),
+      birthdays: this.complete ? all.filter((reminder) => reminder.kind === 'birthday') : undefined,
       zone: this.zone ?? undefined,
       followUp: this.followUp ?? undefined,
+      birthdaysOn: this.birthdays ?? undefined,
     };
   }
 

@@ -15,6 +15,7 @@ const DUE = Date.UTC(2026, 9, 12, 3, 50);
 
 function lateReminder() {
   const fields = {
+    kind: 'reminder' as const,
     title: 'Pay rent',
     notes: '',
     start: '2026-10-12T09:20',
@@ -22,6 +23,7 @@ function lateReminder() {
     repeat: null,
     important: false,
     alerts: [],
+    born: null,
   };
   const created = applyOp(undefined, { type: 'put', id: ulid(), fields }, { now: NOW - 60 * MINUTE_MS, zone: ZONE });
   if (!created) throw new Error('create failed');
@@ -148,6 +150,7 @@ test.each([
   ['shows the warning the device missed', 'early-11', ['early-11']],
 ])('after a roll, a fallback rebuilding the earlier warnings %s', async (_, missed, shown) => {
   const fields = {
+    kind: 'reminder' as const,
     title: 'Stand up',
     notes: '',
     start: '2026-10-29T09:00',
@@ -155,6 +158,7 @@ test.each([
     repeat: { rule: 'FREQ=HOURLY', anchor: 'schedule' as const },
     important: false,
     alerts: [30, 90],
+    born: null,
   };
   const start = Date.UTC(2026, 9, 29, 9, 0);
   const created = applyOp(undefined, { type: 'put', id: ulid(start), fields }, { now: start, zone: 'UTC' });
@@ -189,6 +193,7 @@ const resumeByHand = (paused: Reminder) =>
 // Daily at 09:00 with a one-hour warning, paused from 07:00 to 08:30, which held back the 08:00 warning.
 function pausedThenBack(until: number | null, resume: (paused: Reminder) => Reminder | null): Reminder {
   const fields = {
+    kind: 'reminder' as const,
     title: 'Water the plants',
     notes: '',
     start: '2026-10-12T09:00',
@@ -196,6 +201,7 @@ function pausedThenBack(until: number | null, resume: (paused: Reminder) => Remi
     repeat: { rule: 'FREQ=DAILY', anchor: 'schedule' as const },
     important: false,
     alerts: [60],
+    born: null,
   };
   const id = ulid();
   const created = applyOp(undefined, { type: 'put', id, fields }, { now: PAUSED_AT - 60 * MINUTE_MS, zone: ZONE });
@@ -245,6 +251,7 @@ const AT_NINE_WEST = Date.UTC(2026, 9, 12, 13);
 // went west; what it has seen is what the service worker recorded for the pushes that arrived.
 function deliveredInUtc(arrived: readonly ('early' | 'due')[], legacy: boolean) {
   const fields = {
+    kind: 'reminder' as const,
     title: 'Call the bank',
     notes: '',
     start: '2026-10-12T09:00',
@@ -252,6 +259,7 @@ function deliveredInUtc(arrived: readonly ('early' | 'due')[], legacy: boolean) 
     repeat: null,
     important: false,
     alerts: [60],
+    born: null,
   };
   const created = applyOp(undefined, { type: 'put', id: ulid(), fields }, { now: NOW - DAY_MS, zone: 'UTC' });
   if (!created) throw new Error('create failed');
@@ -352,6 +360,7 @@ test.each([
   ["at the instance zone's 9:00, after the server's push arrived", Date.UTC(2026, 9, 12, 13, 5)],
 ])('a device away from the instance zone plans its fallback there, so it shows nothing %s', async (_, now) => {
   const fields = {
+    kind: 'reminder' as const,
     title: 'Call the bank',
     notes: '',
     start: '2026-10-12T09:00',
@@ -359,6 +368,7 @@ test.each([
     repeat: null,
     important: false,
     alerts: [],
+    born: null,
   };
   const created = applyOp(undefined, { type: 'put', id: ulid(), fields }, { now: NOW - DAY_MS, zone: WEST });
   if (!created) throw new Error('create failed');
@@ -371,6 +381,7 @@ test.each([
 });
 
 const BANK = {
+  kind: 'reminder' as const,
   title: 'Call the bank',
   notes: '',
   start: '2026-10-12T09:00',
@@ -378,6 +389,7 @@ const BANK = {
   repeat: null,
   important: false,
   alerts: [],
+  born: null,
 };
 
 // The server sent a 09:00 UTC reminder and its 09:30 follow-up; the fallback backs up neither follow-up nor anchor.

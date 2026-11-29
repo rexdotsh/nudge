@@ -21,7 +21,11 @@ export interface Repeat {
   anchor: 'schedule' | 'completion';
 }
 
+export const KINDS = ['reminder', 'birthday'] as const;
+export type Kind = (typeof KINDS)[number];
+
 export interface ReminderFields {
+  kind: Kind;
   title: string;
   notes: string;
   start: string;
@@ -29,7 +33,14 @@ export interface ReminderFields {
   repeat: Repeat | null;
   important: boolean;
   alerts: number[];
+  /** A birthday's year of birth, when known. */
+  born: number | null;
 }
+
+/** When a birthday notifies on its day, in the instance zone. */
+export const BIRTHDAY_TIME = { hour: 9, minute: 0 } as const;
+/** A new birthday's heads-up, a week before. */
+export const BIRTHDAY_HEADS_UP = 7 * 24 * 60;
 
 /** How long after the notice they follow follow-ups can go on, so a forgotten one-off cannot ping forever. */
 export const FOLLOW_UP_SPAN_MS = DAY_MS;
@@ -82,13 +93,15 @@ export interface Reminder extends ReminderFields, ReminderState {
   deleted: boolean;
 }
 
-/** A reminder as stored, which may predate pausing or follow-ups. */
-export type StoredReminder = Omit<Reminder, 'paused' | 'quietThrough' | 'alsoFired' | 'cameUp'> &
-  Partial<Pick<Reminder, 'paused' | 'quietThrough' | 'alsoFired'>> & { cameUp?: StoredCameUp | null };
+/** A reminder as stored, which may predate pausing, follow-ups or birthdays. */
+export type StoredReminder = Omit<Reminder, 'paused' | 'quietThrough' | 'alsoFired' | 'cameUp' | 'kind' | 'born'> &
+  Partial<Pick<Reminder, 'paused' | 'quietThrough' | 'alsoFired' | 'kind' | 'born'>> & { cameUp?: StoredCameUp | null };
 
 export function fromStored(stored: StoredReminder): Reminder {
   return {
     ...stored,
+    kind: stored.kind ?? 'reminder',
+    born: stored.born ?? null,
     paused: stored.paused ?? null,
     quietThrough: stored.quietThrough ?? stored.createdAt,
     alsoFired: stored.alsoFired ?? [],
@@ -96,8 +109,18 @@ export function fromStored(stored: StoredReminder): Reminder {
   };
 }
 
-export function fieldsOf({ title, notes, start, zone, repeat, important, alerts }: ReminderFields): ReminderFields {
-  return { title, notes, start, zone, repeat, important, alerts };
+export function fieldsOf({
+  kind,
+  title,
+  notes,
+  start,
+  zone,
+  repeat,
+  important,
+  alerts,
+  born,
+}: ReminderFields): ReminderFields {
+  return { kind, title, notes, start, zone, repeat, important, alerts, born };
 }
 
 const parsedRule = memoize(parseRule);
@@ -127,9 +150,12 @@ export function occurrenceAfter(fields: ReminderFields, after: number, currentZo
   return next === null ? null : formatLocal(toLocal(next.at, zoneFor(fields, currentZone)));
 }
 
+/** A birthday's occurrence is current all day, even past the time it notifies, so one added on the day is today's. */
 export function firstDue(fields: ReminderFields, now: number, currentZone: string): string | null {
   if (fields.repeat?.anchor !== 'schedule') return fields.start;
-  return occurrenceAfter(fields, Math.max(instantOf(fields, fields.start, currentZone), now) - 1, currentZone);
+  const from =
+    fields.kind === 'birthday' ? toInstant({ ...toLocal(now, currentZone), hour: 0, minute: 0 }, currentZone) : now;
+  return occurrenceAfter(fields, Math.max(instantOf(fields, fields.start, currentZone), from) - 1, currentZone);
 }
 
 export const ADVANCE_DATE: Record<Exclude<Frequency, 'HOURLY'>, (date: LocalDate, amount: number) => LocalDate> = {
@@ -171,7 +197,9 @@ export function shownAt(reminder: Reminder, now: number, currentZone: string): n
 
 export function isLate(reminder: Reminder, now: number, currentZone: string): boolean {
   const due = dueAt(reminder, currentZone);
-  return due !== null && due <= now && !isSnoozed(reminder, now) && reminder.paused === null;
+  return (
+    reminder.kind === 'reminder' && due !== null && due <= now && !isSnoozed(reminder, now) && reminder.paused === null
+  );
 }
 
 /**
