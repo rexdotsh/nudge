@@ -145,9 +145,11 @@ function syncRequest(value: unknown): SyncRequest {
     zoneChoice: zoned,
     followUpChoice: followUp,
     birthdaysChoice: birthdays,
-    knowsBirthdays,
+    birthdaysSince,
   } = record(value);
   if (!isInteger(since, 0, Number.MAX_SAFE_INTEGER) || !isZone(zone)) invalid();
+  // Bundles from before birthdays leave it out.
+  if (!(birthdaysSince === undefined || birthdaysSince === null || isInteger(birthdaysSince, 0, since))) invalid();
   if (!Array.isArray(changes) || changes.length > MAX_CHANGES) invalid();
   return {
     since,
@@ -157,7 +159,7 @@ function syncRequest(value: unknown): SyncRequest {
     zoneChoice: zoneChoice(zoned),
     followUpChoice: followUpChoice(followUp),
     birthdaysChoice: birthdaysChoice(birthdays),
-    knowsBirthdays: knowsBirthdays === true,
+    birthdaysSince: birthdaysSince ?? null,
   };
 }
 

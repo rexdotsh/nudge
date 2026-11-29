@@ -301,6 +301,7 @@ describe('agent input', () => {
       { body: { kind: 'birthday', title: 'x', start: TOMORROW, born: 2027 } },
       'bad_request',
     ],
+    ['a birthday from text', 'create', { body: { kind: 'birthday', text: 'riya oct 20' } }, 'bad_request'],
     ['a year of birth on a reminder', 'create', { body: { title: 'x', start: TOMORROW, born: 1990 } }, 'bad_request'],
   ])('rejects %s', async (_, route, parts, error) => {
     await create({ text: 'call mom sunday 6pm' });
@@ -317,6 +318,8 @@ describe('agent input', () => {
     expect(listed.reminders.map(({ id }) => id)).toEqual([reminder.id]);
     expect(await h.ok('today', envelope(), agent)).toMatchObject({ late: [], today: [], next: null });
     expect(await call('act', { id: reminder.id, action: 'complete' })).toMatchObject({ ok: false, error: 'conflict' });
+    const quiet = await create({ ...body, title: 'Aryan', alerts: [] });
+    expect(quiet.reminder.alerts).toEqual([]);
     const turned = envelope({ id: reminder.id, body: { rev: reminder.rev, kind: 'reminder' } });
     expect(await h.call('update', turned, agent)).toMatchObject({ ok: false, error: 'bad_request' });
   });

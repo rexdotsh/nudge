@@ -238,7 +238,7 @@ export class Nudge {
   }
 
   private async sync(
-    { since, zone, changes, theme, zoneChoice, followUpChoice, birthdaysChoice, knowsBirthdays }: SyncRequest,
+    { since, zone, changes, theme, zoneChoice, followUpChoice, birthdaysChoice, birthdaysSince }: SyncRequest,
     device: DeviceRow,
   ): Promise<SyncResponse> {
     const now = this.runtime.now();
@@ -275,9 +275,10 @@ export class Nudge {
     const reset = since > version;
     return {
       version,
+      // Catching up on birthdays sends reminders from as far back too, which a replica takes in as they are.
       reminders: this.store
-        .changedSince(reset ? 0 : since)
-        .filter((reminder) => knowsBirthdays || reminder.kind === 'reminder'),
+        .changedSince(reset ? 0 : Math.min(since, birthdaysSince ?? since))
+        .filter((reminder) => birthdaysSince !== null || reminder.kind === 'reminder'),
       reset,
       theme: this.store.theme(),
       zone: this.store.zone(),

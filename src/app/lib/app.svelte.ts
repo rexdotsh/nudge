@@ -203,14 +203,14 @@ class App {
     };
     const sent = batch(this.pending, MAX_REQUEST_BYTES);
     const sending: SyncRequest = {
-      since: this.replica.since(),
+      since: this.replica.version,
       zone: currentZone(),
       changes: sent,
       theme: appearance.pending,
       zoneChoice: this.zoneChoice,
       followUpChoice: this.followUpChoice,
       birthdaysChoice: this.birthdaysChoice,
-      knowsBirthdays: true,
+      birthdaysSince: this.replica.birthdaysSince(),
     };
     this.here = sending.zone;
     this.refresh();
@@ -218,7 +218,7 @@ class App {
       const response = await connection.sync(sending);
       if (this.connection !== connection) return;
       const [local, zoneChoice, followUpChoice, birthdaysChoice] = await Promise.all([
-        commit(response, sending.since, new Set(sent.map((change) => change.opId))),
+        commit(response, sending),
         update('zoneChoice', (choice = null) => (choice?.id === sending.zoneChoice?.id ? null : choice)),
         update('followUpChoice', (choice = null) => (choice?.id === sending.followUpChoice?.id ? null : choice)),
         update('birthdaysChoice', (choice = null) => (choice?.id === sending.birthdaysChoice?.id ? null : choice)),
@@ -274,14 +274,14 @@ class App {
       void request(
         'sync',
         {
-          since: this.replica.since(),
+          since: this.replica.version,
           zone: this.here,
           changes: batch(this.pending, KEEPALIVE_BYTES),
           theme: appearance.pending,
           zoneChoice: this.zoneChoice,
           followUpChoice: this.followUpChoice,
           birthdaysChoice: this.birthdaysChoice,
-          knowsBirthdays: true,
+          birthdaysSince: this.replica.birthdaysSince(),
         },
         { keepalive: true, token: this.token },
       ).catch((error: unknown) => console.warn('flush on hide failed; it will be replayed on open', error));

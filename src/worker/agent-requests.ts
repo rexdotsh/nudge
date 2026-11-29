@@ -188,6 +188,7 @@ export const AGENT_REQUESTS: { [R in AgentRoute]: (envelope: unknown) => AgentRo
       return { key: idempotencyKey(envelope), text: null, fields };
     }
     if (!isText(body.text, MAX_TEXT) || body.text.trim() === '') invalid(`text: 1 to ${MAX_TEXT} characters`);
+    if (fields.kind === 'birthday') invalid('text: a birthday takes fields, not text');
     return { key: idempotencyKey(envelope), text: body.text, fields };
   },
   update: (value) => {

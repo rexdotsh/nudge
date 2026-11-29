@@ -82,14 +82,17 @@ export class Scheduler {
 
   /**
    * Birthdays roll on and plan their notices while off, so they are never sent; turning them on goes on from what
-   * comes next, with no backlog. Off stops what is already queued.
+   * comes after `at`, passing over what came due before it even if the alarm has not run yet, so nothing comes late.
+   * Off stops what is already queued.
    */
   chooseBirthdays(on: boolean, at: number): void {
     if (at < Number(this.store.meta('birthdays_at') ?? 0)) return;
     this.store.setMeta('birthdays_at', String(at));
-    if (!this.store.setBirthdays(on) || on) return;
+    if (!this.store.setBirthdays(on)) return;
     for (const reminder of this.store.reminders()) {
-      if (reminder.kind === 'birthday') this.store.deliveries.cancelForReminder(reminder.id);
+      if (reminder.kind !== 'birthday') continue;
+      if (on) this.save(fire(reminder, at, this.zone(), this.store.followUp()).reminder);
+      else this.store.deliveries.cancelForReminder(reminder.id);
     }
   }
 

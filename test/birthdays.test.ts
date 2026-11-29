@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
+import { withLegacy } from '../src/browser/legacy';
 import { Replica } from '../src/browser/replica';
+import { EMPTY_LOCAL, type Local } from '../src/browser/schema';
+import type { Change } from '../src/shared/api';
 import { movedZone, nextFireAt, type FollowUpSetting } from '../src/shared/fire';
 import { parseFields } from '../src/shared/input';
 import { fireId } from '../src/shared/notification';
@@ -198,12 +201,12 @@ describe('birthdays on the server', () => {
     const { deviceId, id } = await setUp();
     const reminder = await h.put(deviceId);
     h.db.run("UPDATE reminders SET data = json_remove(data, '$.kind', '$.born') WHERE id = ?", [reminder]);
-    const kinds = async (knowsBirthdays?: true) => {
-      const { reminders } = await h.ok('sync', { since: 0, zone: ZONE, changes: [], knowsBirthdays }, deviceId);
+    const kinds = async (birthdaysSince?: number) => {
+      const { reminders } = await h.ok('sync', { since: 0, zone: ZONE, changes: [], birthdaysSince }, deviceId);
       return Object.fromEntries(reminders.map((r) => [r.id, r.kind]));
     };
     expect(await kinds()).toEqual({ [reminder]: 'reminder' });
-    expect(await kinds(true)).toEqual({ [reminder]: 'reminder', [id]: 'birthday' });
+    expect(await kinds(0)).toEqual({ [reminder]: 'reminder', [id]: 'birthday' });
   });
 
   test.each<[string, (deviceId: string) => Promise<unknown>, number]>([
@@ -213,6 +216,14 @@ describe('birthdays on the server', () => {
       'they are turned on after its time, with no backlog',
       async (deviceId) => {
         await h.runAlarm();
+        h.state.now = NINE + 60_000;
+        await choose(deviceId, true);
+      },
+      0,
+    ],
+    [
+      'they are turned on after its time, before its alarm has run',
+      async (deviceId) => {
         h.state.now = NINE + 60_000;
         await choose(deviceId, true);
       },
@@ -244,22 +255,43 @@ describe('birthdays on the server', () => {
   });
 });
 
-test('a replica an older bundle saved, which may lack birthdays, syncs from the start and then keeps them apart', () => {
-  const made = birthday({ start: '2000-03-20T09:00' }, '2026-03-01T12:00');
-  const old = new Replica({ version: 7, reminders: [] });
-  expect(old.since()).toBe(0);
-  old.receive(
-    {
-      version: 9,
-      reminders: [made],
-      reset: false,
-      theme: 'classic',
-      zone: { name: ZONE, fixed: false },
-      followUp: 'off',
-      birthdays: true,
-    },
-    0,
+test.each([
+  ['caught up with the server', 0],
+  ['ahead of a server restored from a backup', 4],
+])('a replica an older bundle saved, which may lack birthdays, catches up on them when %s', async (_, ahead) => {
+  const h = harness();
+  const { deviceId } = await h.ok('setup', { code: SETUP_CODE, device: device('iPhone') });
+  const reminder = await h.put(deviceId);
+  const parsed = parseFields(fields({ kind: 'birthday', start: '2000-10-12T09:00' }));
+  const id = ulid(h.state.now + 1);
+  const { version, reminders } = await h.sync(deviceId, [{ type: 'put', id, fields: parsed ?? fields() }]);
+  const replica = new Replica({ version: version + ahead, reminders });
+  const cursors = { since: replica.version, birthdaysSince: replica.birthdaysSince() };
+  const response = await h.ok('sync', { ...cursors, zone: ZONE, changes: [] }, deviceId);
+  replica.receive(response, cursors.since, cursors.birthdaysSince);
+  expect(replica.version).toBe(version);
+  expect(replica.birthdaysSince()).toBe(version);
+  expect(replica.snapshot()).toMatchObject({
+    reminders: [expect.objectContaining({ id: reminder })],
+    birthdays: [expect.objectContaining({ id })],
+  });
+});
+
+test.each([
+  ['a creation it queued', false, false],
+  ['an edit it queued', true, false],
+  ['a creation a tab from before pausing queued', false, true],
+  ['an edit a tab from before pausing queued', true, true],
+])('a bundle from before birthdays leaves %s showing until it syncs', (_, edit, legacy) => {
+  const server = applyOp(
+    undefined,
+    { type: 'put', id: ID, fields: fields() },
+    { now: at('2026-10-11T20:00'), zone: ZONE },
   );
-  expect(old.since()).toBe(9);
-  expect(old.snapshot()).toMatchObject({ reminders: [], birthdays: [made] });
+  const { kind: _kind, born: _born, ...old } = fields({ title: 'Water the ferns' });
+  const queued: Change = JSON.parse(JSON.stringify({ opId: ulid(), op: { type: 'put', id: ID, fields: old }, at: 0 }));
+  const local: Local = { replica: { version: 1, reminders: edit && server ? [server] : [] }, pending: [queued] };
+  const [, adopted] = legacy ? withLegacy(local, EMPTY_LOCAL, (taken) => taken) : [undefined, local];
+  const shown = new Replica(adopted.replica).view(adopted.pending, ZONE);
+  expect(shown.map(({ title, kind }) => [title, kind])).toEqual([['Water the ferns', 'reminder']]);
 });

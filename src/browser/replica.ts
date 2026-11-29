@@ -1,4 +1,5 @@
 import type { Change, InstanceZone, SyncResponse } from '../shared/api';
+import { parseOp } from '../shared/input';
 import { applyOp } from '../shared/ops';
 import type { FollowUpSetting } from '../shared/fire';
 import { fromStored, type Reminder } from '../shared/reminder';
@@ -25,12 +26,12 @@ export class Replica {
     }
   }
 
-  /** The version to sync from. */
-  since(): number {
+  /** The version to sync birthdays from: the start, until this replica is known to hold every one. */
+  birthdaysSince(): number {
     return this.complete ? this.version : 0;
   }
 
-  receive(response: SyncResponse, since = this.version): void {
+  receive(response: SyncResponse, since = this.version, birthdaysSince = since): void {
     if (response.version < this.version && !(response.reset && this.version >= since)) return;
     if (response.reset) this.server.clear();
     for (const reminder of response.reminders) this.server.set(reminder.id, reminder);
@@ -38,7 +39,7 @@ export class Replica {
     this.zone = response.zone;
     this.followUp = response.followUp;
     this.birthdays = response.birthdays;
-    this.complete ||= since === 0 || response.reset;
+    this.complete ||= birthdaysSince === 0 || response.reset;
   }
 
   snapshot(): Snapshot {
@@ -64,8 +65,10 @@ export class Replica {
 
   view(pending: readonly Change[], zone: string): Reminder[] {
     const merged = new Map(this.server);
-    for (const { op, at } of pending) {
-      const next = applyOp(merged.get(op.id), op, { now: at, zone });
+    for (const { op: queued, at } of pending) {
+      // An older bundle may have queued it without fields added since, which reading it again fills in.
+      const op = parseOp(queued);
+      const next = op && applyOp(merged.get(op.id), op, { now: at, zone });
       if (next) merged.set(next.id, next);
     }
     return [...merged.values()];

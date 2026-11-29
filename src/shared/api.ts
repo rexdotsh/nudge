@@ -91,8 +91,11 @@ export interface SyncRequest {
   zoneChoice: ZoneChoice | null;
   followUpChoice: FollowUpChoice | null;
   birthdaysChoice: BirthdaysChoice | null;
-  /** The sender keeps birthdays apart; bundles from before them would list them as reminders, so they get none. */
-  knowsBirthdays: boolean;
+  /**
+   * The version the sender's birthdays are up to, which can be behind `since`; null from bundles from before birthdays,
+   * which would list them as reminders, so they get none.
+   */
+  birthdaysSince: number | null;
 }
 
 export interface SyncResponse {
