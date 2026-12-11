@@ -23,9 +23,11 @@ Personal reminders that show up on time. An installable PWA for iPhone, Android,
 
 ```sh
 bun install
-bun run deploy --name <worker-name>
+NUDGE_WORKER=<worker-name> bun run deploy
 bun run secrets <worker-name>
 ```
+
+Deploys use the [`cf` CLI](https://developers.cloudflare.com/cf/), which needs Node.js. With more than one Cloudflare account, pick one with `cf --profile` or `CLOUDFLARE_ACCOUNT_ID`.
 
 For Telegram alerts, export `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` before `secrets`. Then open the Worker's URL, install it, and enter the setup code it printed. Add more devices from Settings. On Windows 11, Settings also offers an installable app.
 
