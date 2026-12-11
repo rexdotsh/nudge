@@ -4,21 +4,21 @@ Nudge is a personal reminders app: an installable PWA (iPhone home screen, Windo
 
 ## Commands
 
-Bun is the only package manager and script runner. Never use npm, pnpm or yarn. Formatting is oxfmt and linting is oxlint; do not add Prettier, ESLint or editor config files.
+Bun is the only package manager and script runner; Cloudflare builds and deploys go through the `cf` CLI (configured in `cloudflare.config.ts`, which `cf` loads with Node). Never use npm, pnpm or yarn. Formatting is oxfmt and linting is oxlint; do not add Prettier, ESLint or editor config files.
 
-| Task                     | Command                               |
-| ------------------------ | ------------------------------------- |
-| Install                  | `bun install`                         |
-| Format                   | `bun run fmt`                         |
-| Lint (type-aware oxlint) | `bun run lint`                        |
-| Unused code and deps     | `bun run knip`                        |
-| Typecheck (tsgo)         | `bun run check`                       |
-| Test                     | `bun run test`                        |
-| Build client + SW        | `bun run build`                       |
-| Local dev                | `bun run dev`                         |
-| Deploy an instance       | `bun run deploy --name <worker-name>` |
-| Instance secrets         | `bun run secrets <worker-name>`       |
-| Local dev secrets        | `bun run secrets --dev`               |
+| Task                      | Command                                     |
+| ------------------------- | ------------------------------------------- |
+| Install                   | `bun install`                               |
+| Format                    | `bun run fmt`                               |
+| Lint (type-aware oxlint)  | `bun run lint`                              |
+| Unused code and deps      | `bun run knip`                              |
+| Typecheck (tsgo)          | `bun run check`                             |
+| Test                      | `bun run test`                              |
+| Build Worker, client + SW | `bun run build`                             |
+| Local dev                 | `bun run dev`                               |
+| Deploy an instance        | `NUDGE_WORKER=<worker-name> bun run deploy` |
+| Instance secrets          | `bun run secrets <worker-name>`             |
+| Local dev secrets         | `bun run secrets --dev`                     |
 
 `bun run fmt:check`, `bun run lint`, `bun run knip`, `bun run check`, `bun run test` and `bun run build` must all pass before every push. CI runs the same steps.
 
@@ -84,7 +84,7 @@ A test exists to catch a bug that would hurt someone. Before writing or keeping 
 ## Client UI
 
 - One calm look on every platform, in a choice of themes: Classic (warm near-black with a coral accent, the default), and Rex Dark and Rex Light (the dark and light palettes of the owner's website). Each theme sets its own `color-scheme`, so native controls match it. DM Sans only. Each theme has one accent that means attention and is never decoration: what is now or late, what the composer understood, errors, and destructive or primary text actions (Save, Delete, Undo). Pressed, selected and "on" controls (toggles, segments, the selected day or option, primary buttons, the send arrow) fill with `--on` and draw on it in `--on-ink`; focus rings use `--ring` and cards rest on `--lift`. Classic maps these to ink, its background, `--ink-2` and no lift, so it never shows its accent outside attention. The Rex themes are rose-forward like the site: `--on` and `--ring` are its rose, and surfaces, edges, lines and shadows carry a rose tint, while the accent stays a separate rose (lighter in Rex Dark, deeper in Rex Light) so attention still stands out. Tokens (including `--on`, `--on-ink`, `--ring`, `--lift`, `--scrim` and `--shadow`) and shared primitives (`.page`, `.heading`, `.surface`, `.group`, `.field`, `.btn`, `.press`, `.link`, `.chip`, `.bare`, `.picker`, `.toggle`, `.sr-only`) live in `src/app/styles.css`; components use them and add no new colours.
-- A theme is one `[data-theme]` block in `src/app/styles.css` that sets every colour token, plus an entry in `THEMES` (`src/shared/api.ts`) and a label. Its text must meet WCAG AA on every surface it can sit on, hover states included. The choice belongs to the instance: it is stored in the Durable Object, travels with sync, and is painted before first paint by the inline script in `src/app/index.html` from a `localStorage` cache, which is best effort: storage that is missing, full or corrupt only means a launch in Classic.
+- A theme is one `[data-theme]` block in `src/app/styles.css` that sets every colour token, plus an entry in `THEMES` (`src/shared/api.ts`) and a label. Its text must meet WCAG AA on every surface it can sit on, hover states included. The choice belongs to the instance: it is stored in the Durable Object, travels with sync, and is painted before first paint by the inline script in `index.html` from a `localStorage` cache, which is best effort: storage that is missing, full or corrupt only means a launch in Classic.
 - The home screen is triage: the reminder that matters now (with its actions), then the rest of today, then a quieter Later list, then any paused repeats. Rarely needed settings, like pinning a time zone, stay out of the way until they are relevant: fixing the instance zone is the value of one Settings row, and the home heading names the zone only while this device's clock reads differently.
 - Fonts are self-hosted latin subsets (`src/app/fonts.css`), because the service worker precaches every built file.
 - Installed iOS apps blur whatever scrolls under a see-through status bar unless WebKit finds an opaque, full-width fixed element taller than 10px at the top edge, so `TitleBar.svelte` is a fixed `--bg` strip covering the top inset plus `--top-gap`, the page's top padding (the inset alone is 0 in an installed app). It is the title bar under Windows' window controls too, and the app never sets `apple-mobile-web-app-status-bar-style` to `black-translucent`. Sheets stop short of it.

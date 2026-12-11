@@ -3,5 +3,5 @@
   "printWidth": 120,
   "singleQuote": true,
   "svelte": true,
-  "ignorePatterns": ["bun.lock", "public/icons", "dist", ".wrangler", ".svelte-check"]
+  "ignorePatterns": ["bun.lock", "public/icons", ".cloudflare", ".svelte-check"]
 }

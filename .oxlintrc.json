@@ -31,5 +31,5 @@
       }
     ]
   },
-  "ignorePatterns": ["dist", "public/icons", ".wrangler", ".svelte-check"]
+  "ignorePatterns": [".cloudflare", "public/icons", ".svelte-check"]
 }

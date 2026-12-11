@@ -47,14 +47,17 @@ if (target === '--dev') {
   );
   console.error(`wrote .dev.vars, setup code ${fresh.SETUP_CODE}`);
 } else {
-  const listed: unknown = JSON.parse(await $`bunx wrangler secret list --name ${target} --format json`.text());
+  const listed: unknown = JSON.parse(await $`cf workers secrets list --worker ${target}`.text());
   const existing = new Set(Array.isArray(listed) ? listed.map((entry: { name?: unknown }) => entry.name) : []);
   const missing = Object.fromEntries(Object.entries(fresh).filter(([name]) => !existing.has(name)));
   const values = { ...missing, ...fromEnvironment() };
   if (Object.keys(values).length === 0) {
     console.error(`${target} already has every secret`);
   } else {
-    await $`bunx wrangler secret bulk --name ${target} < ${new Response(JSON.stringify(values))}`;
+    const secrets = Object.fromEntries(
+      Object.entries(values).map(([key, text]) => [key, { type: 'secret_text', text }]),
+    );
+    await $`cf workers secrets bulk-edit --worker ${target} --secrets ${JSON.stringify(secrets)}`;
     console.error(`set ${Object.keys(values).join(', ')} on ${target}`);
     if (missing.SETUP_CODE) console.error(`setup code for the first device: ${missing.SETUP_CODE}`);
   }
