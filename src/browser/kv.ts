@@ -70,6 +70,30 @@ export function update<K extends keyof Schema>(
   });
 }
 
+/** Like `update`, but only for a stored value, and writes nothing when `change` returns the value it was given. */
+export function amend<K extends keyof Schema>(
+  key: K,
+  change: (current: Schema[K]) => Schema[K],
+): Promise<Schema[K] | undefined> {
+  return transact('readwrite', (store) => {
+    let next: Schema[K] | undefined;
+    const read: IDBRequest<Schema[K] | undefined> = store.get(key);
+    read.addEventListener('success', () => {
+      if (read.result === undefined) return;
+      next = change(read.result);
+      if (next !== read.result) store.put(next, key);
+    });
+    return () => next;
+  });
+}
+
+export function remove(key: keyof Schema): Promise<void> {
+  return transact('readwrite', (store) => {
+    store.delete(key);
+    return () => undefined;
+  });
+}
+
 export function clearAllBut(kept: readonly (keyof Schema)[]): Promise<void> {
   const keep = new Set<IDBValidKey>(kept);
   return transact('readwrite', (store) => {

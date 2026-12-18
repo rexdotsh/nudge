@@ -52,7 +52,7 @@ export function missed({ misses }: Misses, now: number): Misses {
 }
 
 /** A wait that ends more than one wait from now was set before the clock went back, so it ends one wait from now. */
-export function capWait(misses: Misses, now: number): Misses {
+export function capWait<T extends Misses>(misses: T, now: number): T {
   return misses.waitUntil > now + WAIT_MS ? { ...misses, waitUntil: now + WAIT_MS } : misses;
 }
 

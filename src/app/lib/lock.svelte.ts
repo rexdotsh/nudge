@@ -1,5 +1,5 @@
 import { flushSync } from 'svelte';
-import { set, update } from '../../browser/kv';
+import { amend, remove, update } from '../../browser/kv';
 import type { PinLock } from '../../browser/schema';
 import { MINUTE_MS } from '../../shared/time';
 import { capWait, hashPin, isPin, locksAfter, missed, waitLeft } from './pin';
@@ -23,66 +23,69 @@ class AppLock {
   after = $state(DEFAULT_AFTER);
   /** Too many wrong PINs in a row: no PIN may be tried for now. */
   waiting = $state(false);
-  private saved: PinLock | null = null;
+  private hash: string | null = null;
   private hiddenAt: number | null = null;
   /** Counts locks, so a PIN checked before the latest one cannot open it. */
   private generation = 0;
   private waited: ReturnType<typeof setTimeout> | undefined;
+  /** The other windows of this app, told whenever the stored lock changes. */
+  private readonly others = new BroadcastChannel('nudge-lock');
 
   async load(): Promise<void> {
-    document.addEventListener('visibilitychange', () => (document.hidden ? this.hide() : void this.reveal()));
+    document.addEventListener('visibilitychange', () => (document.hidden ? this.hide() : this.reveal()));
     addEventListener('pagehide', () => this.hide());
-    await this.reload();
-    if (this.on && locksAfter(null, this.after)) this.lock();
+    this.others.addEventListener('message', () => void this.changedElsewhere());
+    const lock = await this.read();
+    if (lock && locksAfter(null, lock.after)) this.lock();
   }
 
   async unlock(pin: string): Promise<boolean> {
     const generation = this.generation;
     const right = await this.check(pin);
-    if (right && generation === this.generation && !document.hidden) this.release();
+    if (right && generation === this.generation && !document.hidden) this.locked = false;
     return right;
   }
 
   async check(pin: string): Promise<boolean> {
-    const saved = await this.reload();
-    if (!saved) throw new Error('no PIN is set on this device');
-    if (waitLeft(saved, Date.now()) > 0) return false;
-    if (await isPin(pin, saved)) {
-      if (saved.misses > 0) await this.save({ ...saved, misses: 0, waitUntil: 0 });
-      return true;
-    }
-    await this.save({ ...saved, ...missed(saved, Date.now()) });
-    return false;
+    const stored = await this.read();
+    if (!stored) throw new Error('no PIN is set on this device');
+    if (waitLeft(stored, Date.now()) > 0) return false;
+    const right = await isPin(pin, stored);
+    if (right && stored.misses === 0) return true;
+    this.changed(
+      await amend('lock', (current) =>
+        right ? { ...current, misses: 0, waitUntil: 0 } : { ...current, ...missed(current, Date.now()) },
+      ),
+    );
+    return right;
   }
 
   async setPin(pin: string): Promise<void> {
-    await this.save({ ...(await hashPin(pin)), after: this.after, misses: 0, waitUntil: 0 });
+    const hash = await hashPin(pin);
+    this.changed(
+      await update('lock', (current) => ({ ...hash, after: current?.after ?? DEFAULT_AFTER, misses: 0, waitUntil: 0 })),
+    );
   }
 
   async turnOff(): Promise<void> {
-    await this.save(null);
+    await remove('lock');
+    this.changed(undefined);
   }
 
   async chooseAfter(after: number): Promise<void> {
-    if (this.saved) await this.save({ ...this.saved, after });
+    this.changed(await amend('lock', (current) => ({ ...current, after })));
   }
 
   /**
-   * Hides everything else in the same task, before any screen or sheet finishes leaving, so neither the app switcher's
-   * snapshot nor a modal dialog above the lock screen shows a reminder. Closing the dialogs also makes the lock screen
-   * usable at once, since a modal dialog leaves the rest of the page inert.
+   * Shows only the lock screen in the same task, and with it the stylesheet hides everything else, before any screen or
+   * sheet finishes leaving, so neither the app switcher's snapshot nor a modal dialog shows a reminder. Closing the
+   * dialogs also makes the lock screen usable at once, since a modal dialog leaves the rest of the page inert.
    */
   private lock(): void {
     this.generation += 1;
     this.locked = true;
-    document.documentElement.dataset.locked = '';
     for (const dialog of document.querySelectorAll('dialog')) dialog.close();
     flushSync();
-  }
-
-  private release(): void {
-    this.locked = false;
-    delete document.documentElement.dataset.locked;
   }
 
   private hide(): void {
@@ -91,33 +94,39 @@ class AppLock {
     if (this.on && locksAfter(0, this.after)) this.lock();
   }
 
-  /** Another window may have set, changed or removed the PIN while this one was away. */
-  private async reveal(): Promise<void> {
+  private reveal(): void {
     if (this.hiddenAt === null) return;
     const away = Date.now() - this.hiddenAt;
     this.hiddenAt = null;
     if (this.on && locksAfter(away, this.after)) this.lock();
-    await this.reload();
-    if (this.on && !this.locked && locksAfter(away, this.after)) this.lock();
   }
 
-  private async reload(): Promise<PinLock | null> {
+  /** Another window set, changed or turned off the PIN, chose another delay, or counted a wrong PIN. */
+  private async changedElsewhere(): Promise<void> {
+    const before = this.hash;
+    const lock = await this.read();
+    if (lock && lock.hash !== before) this.lock();
+  }
+
+  /** The stored lock, with a wait the clock left too long cut short. */
+  private async read(): Promise<PinLock | undefined> {
     const now = Date.now();
-    const lock = await update('lock', (stored = null) => stored && { ...stored, ...capWait(stored, now) });
+    const lock = await amend('lock', (stored) => capWait(stored, now));
     this.show(lock);
     return lock;
   }
 
-  private async save(lock: PinLock | null): Promise<void> {
-    await set('lock', lock);
+  private changed(lock: PinLock | undefined): void {
     this.show(lock);
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel has no target origin
+    this.others.postMessage(null);
   }
 
-  private show(lock: PinLock | null): void {
-    this.saved = lock;
-    this.on = lock !== null;
+  private show(lock: PinLock | undefined): void {
+    this.hash = lock?.hash ?? null;
+    this.on = lock !== undefined;
     this.after = lock?.after ?? DEFAULT_AFTER;
-    if (!lock && this.locked) this.release();
+    if (!lock) this.locked = false;
     clearTimeout(this.waited);
     const left = lock ? waitLeft(lock, Date.now()) : 0;
     this.waiting = left > 0;

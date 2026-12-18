@@ -79,5 +79,5 @@ export interface Schema {
   health: Health;
   theme: ThemeState;
   /** Never synced: each device has its own lock, or none. */
-  lock: PinLock | null;
+  lock: PinLock;
 }
