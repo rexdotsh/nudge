@@ -34,7 +34,15 @@ class AppLock {
   async load(): Promise<void> {
     document.addEventListener('visibilitychange', () => (document.hidden ? this.hide() : this.reveal()));
     addEventListener('pagehide', () => this.hide());
+    // A page restored from the back/forward cache missed every message sent while it was stored, so it starts over.
+    addEventListener('pageshow', (event) => {
+      if (event.persisted) void this.launch();
+    });
     this.others.addEventListener('message', () => void this.changedElsewhere());
+    await this.launch();
+  }
+
+  private async launch(): Promise<void> {
     const lock = await this.read();
     if (lock && locksAfter(null, lock.after)) this.lock();
   }
