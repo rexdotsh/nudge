@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { hashPin, isPin, locksAfter, missed, waitLeft, type Misses } from '../src/app/lib/pin';
+import { capWait, hashPin, isPin, locksAfter, missed, waitLeft, type Misses } from '../src/app/lib/pin';
 import { MINUTE_MS } from '../src/shared/time';
 
 test('only the PIN that was set opens the lock, and each set has its own salt', async () => {
@@ -22,6 +22,7 @@ test.each<[string, number | null, number, boolean]>([
   ['away for the whole delay locks', MINUTE_MS, MINUTE_MS, true],
   ['away for longer locks', 20 * MINUTE_MS, 15 * MINUTE_MS, true],
   ['immediately locks as soon as the app leaves', 0, 0, true],
+  ['a clock moved back while away locks', -5 * MINUTE_MS, 15 * MINUTE_MS, true],
 ])('%s', (_, hiddenFor, after, locks) => {
   expect(locksAfter(hiddenFor, after)).toBe(locks);
 });
@@ -36,5 +37,7 @@ test('the fifth wrong PIN in a row, and each after it, waits 30 seconds, even ac
   }
   expect(waits).toEqual([0, 0, 0, 0, 30_000, 30_000]);
   expect(waitLeft(misses, now + 30_000)).toBe(0);
-  expect(waitLeft(misses, now - 3_600_000)).toBe(30_000);
+  const clockBack = now - 3_600_000;
+  expect(waitLeft(capWait(misses, clockBack), clockBack)).toBe(30_000);
+  expect(capWait(misses, now + 10_000)).toBe(misses);
 });

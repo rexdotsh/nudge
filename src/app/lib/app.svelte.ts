@@ -130,9 +130,12 @@ class App {
     this.refreshDevices();
   }
 
-  /** Signs this device out and removes what it keeps, so it can be set up again; the reminders stay on the server. */
-  async forget(): Promise<void> {
-    await this.sync();
+  /**
+   * Signs this device out and removes what it keeps, so it can be set up again; the reminders stay on the server. It
+   * refuses, and keeps everything, while anything made here has not reached the server.
+   */
+  async forget(): Promise<boolean> {
+    if (!(await this.sendAll())) return false;
     if (this.deviceId) {
       try {
         await request('revoke', { id: this.deviceId });
@@ -146,6 +149,22 @@ class App {
     // The install key lets setting up again find this device on the server if it could not be removed just now.
     await clearAllBut(['installKey']);
     location.reload();
+    return true;
+  }
+
+  /** Sends everything made here, including what the service worker queued, until nothing is left or a sync gets none. */
+  private async sendAll(before = Infinity): Promise<boolean> {
+    await this.reloadLocal();
+    const left = this.unsent();
+    if (left === 0 || left >= before) return left === 0;
+    await this.sync();
+    return this.sendAll(left);
+  }
+
+  /** Changes and choices made here that no sync has answered yet. */
+  private unsent(): number {
+    const choices = [appearance.pending, this.zoneChoice, this.followUpChoice, this.birthdaysChoice];
+    return this.pending.length + choices.filter((choice) => choice !== null).length;
   }
 
   private refreshDevices(): void {
@@ -289,8 +308,7 @@ class App {
       return;
     }
     this.freshness = 'catching-up';
-    const choices = appearance.pending || this.zoneChoice || this.followUpChoice || this.birthdaysChoice;
-    if ((this.pending.length > 0 || choices) && this.token) {
+    if (this.unsent() > 0 && this.token) {
       void request(
         'sync',
         {

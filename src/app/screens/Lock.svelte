@@ -3,12 +3,12 @@
   import { app } from '../lib/app.svelte';
   import { lock } from '../lib/lock.svelte';
 
-  let wrong = $state(false);
+  let message = $state('');
   let forgetting = $state(false);
 
   async function enter(pin: string) {
     const right = await lock.unlock(pin);
-    wrong = !right;
+    message = right ? '' : 'Wrong PIN';
     return right;
   }
 
@@ -18,20 +18,22 @@
     );
     if (!sure) return;
     forgetting = true;
-    await app.forget();
+    if (await app.forget()) return;
+    forgetting = false;
+    message = "Some changes haven't reached Nudge yet. Connect to the internet first, so they aren't lost.";
   }
 </script>
 
-<main class="lock">
+<main class="lock-screen">
   <img src="/icons/icon-192.png" alt="" width="56" height="56" />
   <h1 class="heading">Nudge</h1>
   <p class="ask">Enter your PIN</p>
-  <PinPad label="PIN" message={wrong ? 'Wrong PIN' : ''} disabled={forgetting} onEnter={enter} />
+  <PinPad label="PIN" {message} disabled={forgetting} onEnter={enter} />
   <button class="link quiet" onclick={forget} disabled={forgetting}>Forgot PIN?</button>
 </main>
 
 <style>
-  .lock {
+  .lock-screen {
     min-height: 100%;
     display: flex;
     flex-direction: column;

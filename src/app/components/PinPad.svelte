@@ -3,6 +3,7 @@
   import { lock } from '../lib/lock.svelte';
   import { shake } from '../lib/motion.svelte';
   import { PIN_LENGTH } from '../lib/pin';
+  import { composing } from '../lib/shortcuts';
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
 
@@ -32,7 +33,22 @@
     tick();
     if (dots) shake(dots);
   }
+
+  function erase() {
+    if (!blocked) pin = pin.slice(0, -1);
+  }
+
+  // The keypad stands in for the PIN field on touch screens, which may still have a keyboard attached.
+  function press(event: KeyboardEvent) {
+    if (ui.fine || event.ctrlKey || event.metaKey || event.altKey || composing(event)) return;
+    if (/^\d$/.test(event.key)) void enter(pin + event.key);
+    else if (event.key === 'Backspace') erase();
+    else return;
+    event.preventDefault();
+  }
 </script>
+
+<svelte:window onkeydown={press} />
 
 <div class="pin">
   <label class="dots" bind:this={dots}>
@@ -63,16 +79,14 @@
     {lock.waiting ? 'Too many tries. Wait a moment, then try again.' : message}
   </p>
   {#if !ui.fine}
+    <p class="sr-only" role="status">{pin.length} of {PIN_LENGTH} digits entered</p>
     <div class="keys" role="group" aria-label={label}>
       {#each DIGITS as digit (digit)}
         <button class="key press" disabled={blocked} onclick={() => enter(pin + digit)}>{digit}</button>
       {/each}
       <button class="key press zero" disabled={blocked} onclick={() => enter(`${pin}0`)}>0</button>
-      <button
-        class="key press erase"
-        aria-label="Delete"
-        disabled={blocked || pin === ''}
-        onclick={() => (pin = pin.slice(0, -1))}><Icon name="backspace" size={24} /></button
+      <button class="key press erase" aria-label="Delete" disabled={blocked || pin === ''} onclick={erase}
+        ><Icon name="backspace" size={24} /></button
       >
     </div>
   {/if}

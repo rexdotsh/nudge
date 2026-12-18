@@ -40,9 +40,10 @@ export async function isPin(pin: string, { salt, hash }: PinHash): Promise<boole
   return difference === 0;
 }
 
-/** Whether the app locks on showing again after `hiddenFor` milliseconds away; null is a launch. */
+/** Whether the app locks on showing again after `hiddenFor` milliseconds away; null is a launch, and a negative time
+ * means the clock went back, so how long it was away is unknown. */
 export function locksAfter(hiddenFor: number | null, after: number): boolean {
-  return hiddenFor === null || hiddenFor >= after;
+  return hiddenFor === null || hiddenFor < 0 || hiddenFor >= after;
 }
 
 /** The fifth wrong PIN in a row, and every one after it, makes the next wait. */
@@ -50,7 +51,11 @@ export function missed({ misses }: Misses, now: number): Misses {
   return { misses: misses + 1, waitUntil: misses >= FREE_MISSES ? now + WAIT_MS : 0 };
 }
 
-/** How long until another PIN may be tried, never more than one wait even if the clock went back. */
+/** A wait that ends more than one wait from now was set before the clock went back, so it ends one wait from now. */
+export function capWait(misses: Misses, now: number): Misses {
+  return misses.waitUntil > now + WAIT_MS ? { ...misses, waitUntil: now + WAIT_MS } : misses;
+}
+
 export function waitLeft({ waitUntil }: Misses, now: number): number {
-  return Math.min(Math.max(waitUntil - now, 0), WAIT_MS);
+  return Math.max(waitUntil - now, 0);
 }
