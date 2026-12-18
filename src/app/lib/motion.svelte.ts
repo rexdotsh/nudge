@@ -28,6 +28,12 @@ export function depart(offset: Offset = {}) {
   return { ...offset, duration: ms('--fast'), easing: cubicIn };
 }
 
+/** A quick no, side to side. */
+export function shake(node: HTMLElement): void {
+  const frames = [0, -8, 7, -5, 3, 0].map((x) => ({ transform: `translateX(${x}px)` }));
+  node.animate(frames, { duration: ms('--base') * 2, easing: 'ease-out' });
+}
+
 export function swap(update: () => unknown, step?: 'forward' | 'back'): void {
   if (!('startViewTransition' in document)) {
     void update();

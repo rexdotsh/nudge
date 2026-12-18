@@ -1,5 +1,5 @@
 import { ApiRejected, Unreachable, request } from '../../browser/api';
-import { get, set, update } from '../../browser/kv';
+import { clearAllBut, get, set, update } from '../../browser/kv';
 import { Replica } from '../../browser/replica';
 import type { Local } from '../../browser/schema';
 import { batch } from '../../browser/batch';
@@ -23,6 +23,7 @@ import { DAY_MS, offsetAt } from '../../shared/time';
 import { ulid } from '../../shared/ulid';
 import { Connection } from './connection';
 import { ForegroundGate } from './gate';
+import { lock } from './lock.svelte';
 import { DEVICE_LABELS, detectPlatform } from './platform';
 import { pushPermission, type PushPermission } from 'declarative-web-push/client';
 import { enablePush, syncSubscription, watchPermission } from './push';
@@ -94,6 +95,7 @@ class App {
         this.reloadLocal(),
         this.noteZone(),
         appearance.load(),
+        lock.load(),
       ]);
     } catch (error) {
       console.error('local storage is unavailable', error);
@@ -126,6 +128,43 @@ class App {
     this.phase = 'ready';
     this.connect(session.token);
     this.refreshDevices();
+  }
+
+  /**
+   * Signs this device out and removes what it keeps, so it can be set up again; the reminders stay on the server. It
+   * refuses, and keeps everything, while anything made here has not reached the server.
+   */
+  async forget(): Promise<boolean> {
+    if (!(await this.sendAll())) return false;
+    if (this.deviceId) {
+      try {
+        await request('revoke', { id: this.deviceId });
+      } catch (error) {
+        if (!(error instanceof Unreachable || error instanceof ApiRejected)) throw error;
+        console.warn('this device stays listed on the server until another device removes it', error);
+      }
+    }
+    this.connection?.close();
+    this.connection = null;
+    // The install key lets setting up again find this device on the server if it could not be removed just now.
+    await clearAllBut(['installKey']);
+    location.reload();
+    return true;
+  }
+
+  /** Sends everything made here, including what the service worker queued, until nothing is left or a sync gets none. */
+  private async sendAll(before = Infinity): Promise<boolean> {
+    await this.reloadLocal();
+    const left = this.unsent();
+    if (left === 0 || left >= before) return left === 0;
+    await this.sync();
+    return this.sendAll(left);
+  }
+
+  /** Changes and choices made here that no sync has answered yet. */
+  private unsent(): number {
+    const choices = [appearance.pending, this.zoneChoice, this.followUpChoice, this.birthdaysChoice];
+    return this.pending.length + choices.filter((choice) => choice !== null).length;
   }
 
   private refreshDevices(): void {
@@ -269,8 +308,7 @@ class App {
       return;
     }
     this.freshness = 'catching-up';
-    const choices = appearance.pending || this.zoneChoice || this.followUpChoice || this.birthdaysChoice;
-    if ((this.pending.length > 0 || choices) && this.token) {
+    if (this.unsent() > 0 && this.token) {
       void request(
         'sync',
         {

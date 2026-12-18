@@ -538,6 +538,12 @@ kbd {
   white-space: nowrap;
 }
 
+/* While the lock screen shows, nothing else does: not a dialog in the top layer, nor a screen or copy still on its way
+   out. */
+:root:has(#app > .lock-screen) :is(body > :not(#app), #app > :not(.lock-screen), dialog) {
+  display: none !important;
+}
+
 @media (pointer: fine) {
   .btn {
     height: 34px;
