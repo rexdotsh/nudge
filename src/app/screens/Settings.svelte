@@ -5,6 +5,7 @@
   import { ulid } from '../../shared/ulid';
   import AgentConnect from '../components/AgentConnect.svelte';
   import Icon from '../components/Icon.svelte';
+  import PinSheet, { type PinChange } from '../components/PinSheet.svelte';
   import Toast from '../components/Toast.svelte';
   import Select from '../components/Select.svelte';
   import ThemeOptions from '../components/ThemeOptions.svelte';
@@ -13,6 +14,7 @@
   import { FOLLOW_UP_OPTIONS, followUpKey, followUpNote, pickedFollowUp } from '../lib/follow-up';
   import { closeOnBack } from '../lib/close';
   import { installer, type Prompted } from '../lib/install.svelte';
+  import { LOCK_AFTER_OPTIONS, lock } from '../lib/lock.svelte';
   import type { PushPermission } from 'declarative-web-push/client';
   import { UNBLOCK_STEPS } from '../lib/push';
   import { composing } from '../lib/shortcuts';
@@ -22,6 +24,7 @@
 
   let pairing = $state<{ code: string; expiresAt: number } | null>(null);
   let devicesFailed = $state(false);
+  let pinChange = $state<PinChange | null>(null);
 
   const APPS: Record<Prompted, { title: string; install: string; detail: string }> = {
     mac: { title: 'Mac app', install: 'Install the Mac app', detail: 'Nudge opens in its own window, from the Dock.' },
@@ -132,10 +135,13 @@
     void load();
   });
 
-  $effect(() => closeOnBack(onBack));
+  // An open sheet handles its own close request, so one Escape or back closes only the sheet.
+  $effect(() => {
+    if (!pinChange) return closeOnBack(onBack);
+  });
 
   function escape(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || composing(event)) return;
+    if (event.key !== 'Escape' || pinChange || composing(event)) return;
     event.preventDefault();
     onBack();
   }
@@ -213,6 +219,34 @@
         onchange={(event) => void app.showZoneControls(event.currentTarget.checked)}
       />
     </label>
+  </div>
+
+  <h2 class="label">App lock</h2>
+  <div class="group">
+    <label class="field">
+      <span>Lock with a PIN<small>Only on this device</small></span>
+      <input
+        class="toggle"
+        type="checkbox"
+        checked={lock.on}
+        onchange={(event) => {
+          event.currentTarget.checked = lock.on;
+          pinChange = lock.on ? 'off' : 'on';
+        }}
+      />
+    </label>
+    {#if lock.on}
+      <div class="field choice">
+        <span class="grow" id="lock-after">Lock after<small>Nudge has been in the background</small></span>
+        <Select
+          value={String(lock.after)}
+          options={LOCK_AFTER_OPTIONS}
+          labelledby="lock-after"
+          onSelect={(value) => void lock.chooseAfter(Number(value))}
+        />
+      </div>
+      <button class="field action" onclick={() => (pinChange = 'change')}>Change PIN</button>
+    {/if}
   </div>
 
   <h2 class="label">Devices</h2>
@@ -306,6 +340,9 @@
     >
   </p>
 </div>
+{#if pinChange}
+  <PinSheet change={pinChange} onClose={() => (pinChange = null)} />
+{/if}
 <Toast />
 
 <style>

@@ -15,7 +15,7 @@
     // Android back can close an untouched dialog without sending cancel first.
     dialog.addEventListener('close', onClose);
     dialog.showModal();
-    dialog.focus();
+    (dialog.querySelector<HTMLElement>('[data-autofocus]') ?? dialog).focus();
     return () => {
       dialog.removeEventListener('close', onClose);
       dialog.close();

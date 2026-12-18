@@ -10,12 +10,14 @@
   import TitleBar from './components/TitleBar.svelte';
   import { Fallback } from './lib/fallback';
   import { installer } from './lib/install.svelte';
+  import { lock } from './lib/lock.svelte';
   import { swap } from './lib/motion.svelte';
   import { ui } from './lib/ui.svelte';
   import Enroll from './screens/Enroll.svelte';
   import Birthdays from './screens/Birthdays.svelte';
   import Home from './screens/Home.svelte';
   import Install from './screens/Install.svelte';
+  import Lock from './screens/Lock.svelte';
   import InstallOffer from './screens/InstallOffer.svelte';
   import Notify from './screens/Notify.svelte';
   import Settings from './screens/Settings.svelte';
@@ -119,7 +121,9 @@
     />
   {/if}
 {:else if app.phase === 'ready'}
-  {#if askForNotifications}
+  {#if lock.locked}
+    <Lock />
+  {:else if askForNotifications}
     <Notify
       onDone={() => {
         askForNotifications = false;

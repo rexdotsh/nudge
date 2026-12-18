@@ -46,6 +46,18 @@ export interface ThemeState {
   pending: ThemeChoice | null;
 }
 
+/** This device's app lock. It keeps a salted hash of the PIN, never the PIN. */
+export interface PinLock {
+  salt: string;
+  hash: string;
+  /** How long the app may stay in the background before it locks again, in milliseconds. */
+  after: number;
+  /** Wrong PINs in a row. */
+  misses: number;
+  /** Until when no PIN may be tried. */
+  waitUntil: number;
+}
+
 export const EMPTY_LOCAL: Local = { replica: { version: 0, reminders: [], birthdays: [] }, pending: [] };
 
 export interface Schema {
@@ -66,4 +78,6 @@ export interface Schema {
   zoneControls: boolean;
   health: Health;
   theme: ThemeState;
+  /** Never synced: each device has its own lock, or none. */
+  lock: PinLock | null;
 }

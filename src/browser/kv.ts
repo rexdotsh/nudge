@@ -70,6 +70,17 @@ export function update<K extends keyof Schema>(
   });
 }
 
+export function clearAllBut(kept: readonly (keyof Schema)[]): Promise<void> {
+  const keep = new Set<IDBValidKey>(kept);
+  return transact('readwrite', (store) => {
+    const keys = store.getAllKeys();
+    keys.addEventListener('success', () => {
+      for (const key of keys.result) if (!keep.has(key)) store.delete(key);
+    });
+    return () => undefined;
+  });
+}
+
 /** Like `update`, for two keys in one transaction; a first value of undefined leaves that key as it was. */
 export function updatePair<A extends keyof Schema, B extends keyof Schema>(
   first: A,
